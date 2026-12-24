@@ -14,6 +14,11 @@ pet = "console_pet.cli:main"
 pet_chat = "console_pet.cli:chat_main"
 pet-daemon = "console_pet.daemon:main"
 pet-desktop = "console_pet.desktop:main"
+# 像素朋友快捷别名（pf = Pixel Friends）
+pf = "console_pet.cli:main"
+pf_chat = "console_pet.cli:chat_main"
+pf-daemon = "console_pet.daemon:main"
+pf-desktop = "console_pet.desktop:main"
 
 [build-system]
 requires = ["hatchling"]
