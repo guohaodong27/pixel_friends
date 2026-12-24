@@ -712,6 +712,7 @@ def main():
             self.last_msg = None
             self.last_quick = []
             self.last_tree = []
+            self._input_draft = ""
             self.unread = 0
             self._thinking = None
             self._messages = []
@@ -785,7 +786,7 @@ def main():
 
             self.chat_done.connect(self.on_chat_done)
             self.request_done.connect(lambda t: self.add_message(t, "pet"))
-            QApplication.instance().focusChanged.connect(lambda *_: self.maybe_hide())
+            QApplication.instance().focusChanged.connect(self._focus_changed)
 
             self.anim = QTimer(self); self.anim.timeout.connect(self.tick_anim)
             self.poll = QTimer(self); self.poll.timeout.connect(self.poll_files); self.poll.start(2000)
@@ -1173,24 +1174,37 @@ def main():
         def _set_keyboard(self, mode):
             set_layer_keyboard(self, mode)
 
+        def _hide_input(self, save=True):
+            if save:
+                self._input_draft = self.input.text()   # 保存草稿，下次打开还在
+            self.input.hide()
+            self._set_keyboard(0)
+
+        def _focus_changed(self, old, new):
+            # 输入框失焦（点击别处）→收起并保存草稿；点聊天按钮本身交给 toggle 处理
+            if self.input.isVisible() and new is not self.input and new is not self.icon:
+                self._hide_input(save=True)
+            self.maybe_hide()
+
         def toggle_input(self):
             if self.input.isVisible():
-                self.input.hide()
-                self._set_keyboard(0)          # 收起→恢复不抢焦点
+                self._hide_input(save=True)    # 收起→保存草稿
             else:
                 self.chips.hide()
+                self.input.setText(self._input_draft)   # 恢复上次草稿
                 self.input.show(); self.input.raise_()
                 self._set_keyboard(1)          # 展开→允许键盘输入
                 self.activateWindow()
                 self.input.setFocus(Qt.MouseFocusReason)
                 self.input.activateWindow()
+                self.input.setCursorPosition(len(self.input.text()))
 
         def send_input(self):
             text = self.input.text().strip()
             if text:
+                self._input_draft = ""         # 已发送→清空草稿
                 self.input.clear()
-                self.input.hide()
-                self._set_keyboard(0)
+                self._hide_input(save=False)
                 self.send(text)
 
         def send(self, text):
@@ -1597,6 +1611,17 @@ def main():
                 QTimer.singleShot(700, _s2)
             QTimer.singleShot(400, _s1)
         QTimer.singleShot(1500, _seq)
+    if os.environ.get("PET_DESKTOP_DRAFT_TEST"):
+        def _dt():
+            w.toggle_input()
+            w.input.setText("草稿内容abc")
+            print("open: visible=", w.input.isVisible(), "text=", w.input.text(), flush=True)
+            w._focus_changed(w.input, None)   # 模拟点击别处失焦
+            print("after focus loss: visible=", w.input.isVisible(), "draft=", repr(w._input_draft), flush=True)
+            w.toggle_input()                  # 重新打开
+            print("reopen: visible=", w.input.isVisible(), "restored=", repr(w.input.text()), flush=True)
+            app.quit()
+        QTimer.singleShot(1500, _dt)
     if os.environ.get("PET_DESKTOP_MSG_TEST"):
         def _mt():
             for i in range(10):
