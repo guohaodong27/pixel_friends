@@ -1,0 +1,105 @@
+"""Paths and user configuration. 多宠物：pets/<pet_id>/ 各自存档，active 指针决定当前宠物。"""
+from __future__ import annotations
+import json, os, secrets, shutil
+from pathlib import Path
+
+DATA_DIR = Path(os.environ.get("PET_HOME", Path.home() / ".local/share/console_pet"))
+CONFIG_FILE = DATA_DIR / "config.json"
+PID_FILE = DATA_DIR / "daemon.pid"
+SPRITE_DIR = DATA_DIR / "sprites"
+PETS_DIR = DATA_DIR / "pets"
+ACTIVE_FILE = DATA_DIR / "active"
+
+CCSWITCH_DB = Path(os.environ.get("PET_CCSWITCH_DB", Path.home() / ".cc-switch/cc-switch.db"))
+
+DEFAULT_CONFIG = {
+    "tick_seconds": 60,
+    "proactive_min_gap_minutes": 25,      # 旧版遗留
+    "proactive_chance": 0.30,             # 旧版遗留
+    "proactive_interval_minutes": [25, 35],   # 白天约30分钟一件事(1~2句)
+    "burst_windows": [["07:30", "08:30"], ["12:00", "13:00"],
+                      ["18:00", "19:00"], ["21:00", "22:00"]],   # 早餐/午餐/晚餐/晚间休息
+    "burst_interval_minutes": [6, 9],         # 猝发窗口约30分钟4~5句
+    "sleep_hours": [23, 7],                   # 23:00~07:00 睡觉，主动对话=0
+    "mutation_chance": 0.02,                      # 旧版遗留，不再使用
+    "mutation_interval_days": [7, 15],            # 两次变异间隔 7~15 天
+    "omen_mature_hours": [24, 72],                # 预兆→成熟 1~3 天
+    "mutation_fizzle_chance": 0.25,               # 预兆消退（变异非必达）
+    "energy_per_level_sq": 15,
+    "egg_hatch_energy": 4,
+    "desktop": {"animation": "lively", "static_pose": "idle"},
+    "llm": {"protocol": "claude-cli", "base_url": "", "api_key": "",
+            "model": "", "vision": True, "timeout": 90},
+    "community": {"key": ""},
+    "network": {"enable": False},   # opt-in 内网发现/串门
+    "budget": {"daily_tokens": 10_000_000},   # 宠物每日玩耍 token 零花钱
+    "action_repo": {"mode": "export", "path": "", "platform": "github", "remote": "origin", "index_url": ""},
+}
+
+# ---- 多宠物路径 ----
+def active_pet() -> str | None:
+    if ACTIVE_FILE.exists():
+        return ACTIVE_FILE.read_text().strip() or None
+    return None
+
+def set_active(pid: str) -> None:
+    ensure_dirs()
+    ACTIVE_FILE.write_text(pid)
+
+def pet_dir(pid: str | None = None) -> Path:
+    pid = pid or active_pet()
+    return PETS_DIR / pid if pid else DATA_DIR
+
+def state_file(pid=None) -> Path: return pet_dir(pid) / "state.json"
+def chat_file(pid=None) -> Path: return pet_dir(pid) / "chat.jsonl"
+def events_file(pid=None) -> Path: return pet_dir(pid) / "events.jsonl"
+def notify_file(pid=None) -> Path: return pet_dir(pid) / "notifications.jsonl"
+def lock_file(pid=None) -> Path: return pet_dir(pid) / ".lock"
+
+def list_pets() -> list[str]:
+    if not PETS_DIR.exists():
+        return []
+    return sorted(p.name for p in PETS_DIR.iterdir() if (p / "state.json").exists())
+
+def migrate_legacy() -> None:
+    """把旧的扁平单宠物存档迁移到 pets/<id>/。"""
+    flat = DATA_DIR / "state.json"
+    if flat.exists() and not ACTIVE_FILE.exists():
+        try:
+            st = json.loads(flat.read_text())
+        except Exception:
+            return
+        pid = st.get("pet_id") or secrets.token_hex(4)
+        st["pet_id"] = pid
+        if not st.get("home_name"):
+            st["home_name"] = st.get("name", "小宠物") + "窝"
+        d = PETS_DIR / pid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "state.json").write_text(json.dumps(st, ensure_ascii=False, indent=1))
+        for name in ("chat.jsonl", "events.jsonl", "notifications.jsonl", ".lock"):
+            src = DATA_DIR / name
+            if src.exists():
+                shutil.move(str(src), str(d / name))
+        flat.unlink(missing_ok=True)
+        ACTIVE_FILE.write_text(pid)
+
+def ensure_dirs() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    SPRITE_DIR.mkdir(parents=True, exist_ok=True)
+
+def load_config() -> dict:
+    cfg = dict(DEFAULT_CONFIG)
+    if CONFIG_FILE.exists():
+        try:
+            cfg.update(json.loads(CONFIG_FILE.read_text()))
+        except Exception:
+            pass
+    return cfg
+
+def save_config(cfg: dict) -> None:
+    ensure_dirs()
+    CONFIG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=1))
+    try:
+        os.chmod(CONFIG_FILE, 0o600)
+    except OSError:
+        pass

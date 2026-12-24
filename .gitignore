@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# 构建产物（用 scripts/build-layer-helper.sh 生成）
+*.so
+
+# 运行时数据 / 日志 / 环境
+*.log
+.env
+.DS_Store
+
+# 编辑器
+.idea/
+.vscode/
+*.swp

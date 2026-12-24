@@ -1,0 +1,9 @@
+#!/bin/sh
+# 用系统 PySide6 + 原生 layer-shell 运行桌面宠物（Wayland 真置顶）。
+# 需先: sudo pacman -S pyside6
+export QT_QPA_PLATFORM=wayland
+export QT_WAYLAND_SHELL_INTEGRATION=layer-shell
+export QT_PLUGIN_PATH=/usr/lib/qt6/plugins
+DIR="$(cd "$(dirname "$0")/.." && pwd)"
+export PYTHONPATH="$DIR/src"
+exec python3 -c "from console_pet.desktop import main; main()"
