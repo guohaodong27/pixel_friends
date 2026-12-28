@@ -689,7 +689,7 @@ def cmd_door(a):
             st.setdefault("friends", []).append(
                 {"name": k["from"], "species": "远方的朋友", "npc": False, "kind": "真实宠物",
                  "home": k.get("home"), "ip": k.get("ip")})
-            emotion.cheer(st, 0.4 if quick else 0.2, 2 if quick else 1)
+            emotion.cheer(st, 0.4 if quick else 0.2, 2 if quick else 1, cause="开门交到新朋友")
             state.save(st)
         net.send_accept(k.get("ip"), st["name"], quick)   # 让敲门方也开心
         tag = "飞快" if quick else ""

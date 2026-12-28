@@ -100,7 +100,7 @@ def listen_loop():
                 with state.locked():
                     st = state.load()
                     if st:
-                        emotion.cheer(st, 0.4 if quick else 0.2, 2 if quick else 1)
+                        emotion.cheer(st, 0.4 if quick else 0.2, 2 if quick else 1, cause="对方开门成为朋友")
                         state.save(st)
                 events.notify("friendship",
                               f"🎉 {msg.get('from')} 开门啦！你们成为朋友了，{'响应超快，俩小家伙开心坏了！' if quick else '好开心～'}")

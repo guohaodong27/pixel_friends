@@ -1097,7 +1097,10 @@ def main():
                     st["chat_count"] = st.get("chat_count", 0) + 1
                     st["bonus_energy"] = st.get("bonus_energy", 0) + 0.5
                     from . import emotion
-                    emotion.cheer(st, 0.1, 0)
+                    from .chat import note_reply_choice
+                    note_reply_choice(st, label)          # 记住用户常点哪类回复
+                    st["last_quick_labels"] = self.last_quick
+                    emotion.cheer(st, 0.1, 0, cause="用户点快捷回复陪我")
                     state.save(st)
             threading.Thread(target=work, daemon=True).start()
             self.rebuild_chips()
@@ -1111,6 +1114,8 @@ def main():
                     st = state.load()
                     if not st.get("pending_request"):
                         return   # 需求已过期/不存在→静默，不弹"没有待回应需求"
+                    from .chat import note_reply_choice
+                    note_reply_choice(st, "答应你！" if accept else "这次不行哦")
                     line = emotion.respond(st, accept)
                     state.save(st)
                 self.request_done.emit(line)
@@ -1220,7 +1225,7 @@ def main():
                     with state.locked():
                         st = state.load()
                         if st:
-                            emotion.cheer(st, 0.05, energy=0)
+                            emotion.cheer(st, 0.05, energy=0, cause="被摸摸")
                             st["pet_count"] = st.get("pet_count", 0) + 1
                             state.save(st)
                 threading.Thread(target=work, daemon=True).start()
