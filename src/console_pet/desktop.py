@@ -248,6 +248,7 @@ def main():
     from . import actions, config, emotion, events, life, state
     from .adoption import SCENE_W, SCENE_H
     from .sprites import render_pet, rgba_bytes, W, H
+    from .desktop_widgets import BubbleWindow, IconBtn, FlowLayout, ChipsBox
 
     SCALE = 5
     WEIGHTS = {
@@ -280,169 +281,42 @@ def main():
         cfg.setdefault("desktop", {}).update(kw)
         config.save_config(cfg)
 
+    _pm_cache = {}   # 渲染字节→QPixmap：画面没变就复用，避免每 tick 重绘整层表面
+
+    def _grid_to_pm(grid):
+        b = rgba_bytes(grid)
+        pm = _pm_cache.get(b)
+        if pm is None:
+            if len(_pm_cache) > 16:
+                _pm_cache.clear()
+            img = QImage(b, W, H, W * 4, QImage.Format_RGBA8888)
+            pm = QPixmap.fromImage(img.scaled(W * SCALE, H * SCALE,
+                                              Qt.KeepAspectRatio, Qt.FastTransformation))
+            _pm_cache[b] = pm
+        return pm
+
+    _pm_key_cache = {}   # 输入→QPixmap：输入没变直接复用，连像素绘制都省掉
+
     def pixmap_for(st, frame, action, view="front"):
+        import json as _json
+        akey = action if isinstance(action, str) else _json.dumps(action, sort_keys=True)
+        key = (akey, view, round(frame, 2), st.get("stage"), st.get("accessory"),
+               st.get("outfit"), round(st.get("energy", 0), 1),
+               _json.dumps(st["genome"], sort_keys=True))
+        pm = _pm_key_cache.get(key)
+        if pm is not None:
+            return pm
         cfg = config.load_config()
         prog = min(1.0, st["energy"] / max(0.1, cfg["egg_hatch_energy"]))
         from .outfits import get_outfits
         grid = render_pet(st["genome"], st["stage"], frame=frame,
                           accessory=st.get("accessory", "none"), egg_progress=prog, action=action,
                           outfit=get_outfits().get(st.get("outfit")), view=view)
-        img = QImage(rgba_bytes(grid), W, H, W * 4, QImage.Format_RGBA8888)
-        return QPixmap.fromImage(img.scaled(W * SCALE, H * SCALE,
-                                            Qt.KeepAspectRatio, Qt.FastTransformation))
-
-    class BubbleWindow(QWidget):
-        """宠物窗口内的气泡子部件：卡片向右下堆叠（前泡显文字，后泡露边缘）+尾巴+爪印。
-        交互：鼠标悬停卡片→快捷回复；在卡片上来回摇晃（有幅度）→"扔掉"前卡看下一条。"""
-        MIN_STROKE = 16      # 单次摆动最小幅度(px)，更小也算，更灵敏
-        NEED_REVS = 2        # 需要 2 次方向反转（→←→ 来回摇）
-        def __init__(self, parent=None):
-            super().__init__(parent)
-            self.setAttribute(Qt.WA_TranslucentBackground)
-            self.setMouseTracking(True)
-            self.side = "left"; self.n = 1
-            self.bx = 0; self.by = 0; self.bw = 0; self.bh = 0
-            self.label = QLabel(self)
-            self.label.setWordWrap(True); self.label.setMaximumWidth(220)
-            self.label.setStyleSheet("color:#4a3b45; font-size:13px; background:transparent;")
-            self.paw = QLabel("🐾", self)
-            self.paw.setStyleSheet("font-size:13px; background:transparent;")
-            self._throwing = False; self._throw_t = 0.0
-            self._throw_timer = QTimer(self); self._throw_timer.timeout.connect(self._throw_step)
-            self._reset_shake()
-            self.hide()
-        def _reset_shake(self):
-            self._shake_dir = 0; self._shake_acc = 0; self._shake_revs = 0
-            self._shake_last_t = 0.0; self._last_x = None
-            self._shake_speed = 0.0; self._stroke_t0 = 0.0
-        def _front_rect(self):
-            from PySide6.QtCore import QRect
-            return QRect(self.bx, self.by, self.bw, self.bh)
-        def set_messages(self, msgs, side="left"):
-            if os.environ.get("PET_BUBBLE_DEBUG"):
-                with open("/tmp/bubble_debug.log", "a") as f:
-                    f.write(f"{time.time():.3f} set_messages n={len(msgs)} throwing={self._throwing} msgs={msgs}\n")
-            if self._throwing:                     # 新消息到来→取消扔卡动画
-                self._throw_timer.stop(); self._throwing = False
-                self.label.show(); self.paw.show()
-            self._reset_shake()
-            msgs = [m for m in msgs if m]          # 过滤空消息，绝不渲染空框
-            if not msgs:
-                self.hide(); return
-            self.side = side; self._msgs = list(msgs); self.n = max(1, min(len(msgs), 3))
-            self.label.setText(msgs[-1])
-            self.label.adjustSize()
-            lw = self.label.width(); lh = self.label.height()
-            pad = 12; offx = (self.n - 1) * 10; offy = (self.n - 1) * 7
-            self.bw = lw + pad * 2; self.bh = lh + pad * 2
-            W = self.bw + offx + 32      # 留足尾巴(13)+爪印，两侧都不裁切
-            H = self.bh + offy + 8
-            self.setFixedSize(W, H)
-            self.bx = 16                 # 固定左边距，容纳左侧爪印/尾巴
-            self.by = 0
-            self.label.move(self.bx + pad, self.by + pad)
-            if side == "left":
-                self.paw.move(self.bx - 15, self.by + 2)
-            else:
-                self.paw.move(self.bx + self.bw + 2, self.by + 2)
-            self.update()
-        # ---- 悬停→快捷回复 / 摇晃→扔卡 ----
-        def enterEvent(self, e):
-            if self._front_rect().contains(e.pos()) and self.n >= 1:
-                self.parent().on_bubble_enter()
-        def leaveEvent(self, e):
-            # 短暂划出不立即重置（靠1.2s超时重置），保留摇晃进度
-            self.parent().on_bubble_leave()
-        def mouseMoveEvent(self, e):
-            if self._throwing:
-                return
-            pos = e.pos()
-            if not self.rect().adjusted(-14, -14, 14, 14).contains(pos):  # 整个气泡+宽裕边距，更灵敏
-                self._reset_shake()
-                return
-            self.parent().on_bubble_enter()        # 在卡片上→显示快捷回复
-            now = time.time()
-            if self._last_x is None:
-                self._last_x = pos.x(); self._stroke_t0 = now; self._shake_last_t = now; return
-            dx = pos.x() - self._last_x
-            self._last_x = pos.x()
-            if abs(dx) < 1:
-                return
-            if now - self._shake_last_t > 1.2:     # 停顿太久→重新计数
-                self._shake_dir = 0; self._shake_acc = 0; self._shake_revs = 0; self._stroke_t0 = now
-            self._shake_last_t = now
-            d = 1 if dx > 0 else -1
-            if self._shake_dir == 0:
-                self._shake_dir = d; self._shake_acc = abs(dx); self._stroke_t0 = now
-            elif d == self._shake_dir:
-                self._shake_acc += abs(dx)
-            else:
-                if self._shake_acc >= self.MIN_STROKE:
-                    self._shake_revs += 1
-                    dur = max(0.03, now - self._stroke_t0)
-                    self._shake_speed = max(self._shake_speed, self._shake_acc / dur)  # px/s
-                self._shake_dir = d; self._shake_acc = abs(dx); self._stroke_t0 = now
-            if self._shake_revs >= self.NEED_REVS and self._shake_acc >= self.MIN_STROKE:
-                dur = max(0.03, now - self._stroke_t0)
-                spd = max(self._shake_speed, self._shake_acc / dur)
-                self.throw_front(self._shake_dir, max(0.7, min(2.6, spd / 450.0)))  # 方向+速度
-        def throw_front(self, direction=-1, speed=1.0):
-            if os.environ.get("PET_BUBBLE_DEBUG"):
-                with open("/tmp/bubble_debug.log", "a") as f:
-                    f.write(f"{time.time():.3f} throw_front n={self.n} dir={direction} spd={speed:.2f}\n")
-            if self._throwing:
-                return
-            self._throwing = True; self._throw_t = 0.0
-            self._throw_dir = direction; self._throw_speed = speed   # 往哪晃往哪飞，晃越快飞越快
-            self.label.hide(); self.paw.hide()
-            self._reset_shake()
-            self._throw_timer.start(25)
-        def _throw_step(self):
-            self._throw_t += 0.08 * getattr(self, "_throw_speed", 1.0)
-            if self._throw_t >= 1.0:
-                self._throw_timer.stop(); self._throwing = False
-                self.label.show(); self.paw.show()
-                self.parent()._pop_front_message()
-                return
-            self.update()
-        def paintEvent(self, e):
-            from PySide6.QtGui import QPainter, QColor, QPen
-            from PySide6.QtCore import QRectF, QPointF
-            p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-            for i in range(self.n - 1, 0, -1):           # 后层向右下堆叠，右/下边缘清晰分开
-                ox = self.bx + i * 10; oy = self.by + i * 7
-                p.setBrush(QColor(255, 240, 245, 220)); p.setPen(QPen(QColor("#ffb3c6"), 1.5))
-                p.drawRoundedRect(QRectF(ox, oy, self.bw, self.bh), 13, 13)
-            t = self._throw_t if self._throwing else 0.0
-            p.save()
-            if t > 0:                                    # 前卡被摇飞：左上抛出+旋转+淡出
-                cx = self.bx + self.bw / 2; cy = self.by + self.bh / 2
-                d = getattr(self, "_throw_dir", -1); sp = getattr(self, "_throw_speed", 1.0)
-                p.translate(cx + d * 160 * t * sp, cy - 70 * t)
-                p.rotate(d * 20 * t)
-                p.translate(-cx, -cy)
-                p.setOpacity(1.0 - t)
-            p.setBrush(QColor(255, 255, 255, 245)); p.setPen(QPen(QColor("#ffb3c6"), 2))
-            p.drawRoundedRect(QRectF(self.bx, self.by, self.bw, self.bh), 13, 13)
-            p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 245))
-            cy = self.by + self.bh / 2
-            if self.side == "left":                       # 尾巴朝右指宠物
-                tx = self.bx + self.bw
-                p.drawPolygon([QPointF(tx, cy - 8), QPointF(tx + 13, cy), QPointF(tx, cy + 8)])
-            else:
-                tx = self.bx
-                p.drawPolygon([QPointF(tx, cy - 8), QPointF(tx - 13, cy), QPointF(tx, cy + 8)])
-            if self._throwing:                            # 飞走的卡片上仍显示文字（含首帧，防空框）
-                p.setPen(QColor("#4a3b45"))
-                f = p.font(); f.setPointSize(10); p.setFont(f)
-                p.drawText(QRectF(self.bx + 12, self.by + 12, self.bw - 24, self.bh - 24),
-                           Qt.TextWordWrap, self.label.text())
-            if self.n > 1 and not self._throwing:         # 提示：可以摇掉前卡看下一条
-                p.setPen(QColor("#c9a0b0"))
-                f = p.font(); f.setPointSize(8); p.setFont(f)
-                p.drawText(QRectF(self.bx + 6, self.by + self.bh - 15, self.bw - 12, 13),
-                           Qt.AlignRight | Qt.AlignVCenter, "↔ 摇一摇扔掉")
-            p.restore()
+        pm = _grid_to_pm(grid)
+        if len(_pm_key_cache) > 48:
+            _pm_key_cache.clear()
+        _pm_key_cache[key] = pm
+        return pm
 
     class SceneWidget(QWidget):
         def __init__(self, win, grid, clerk_rect):
@@ -597,75 +471,6 @@ def main():
         from . import clerk
         return clerk.greet()
 
-    class IconBtn(QPushButton):
-        def __init__(self, win):
-            super().__init__(win)
-            self.win = win
-            self.setFixedSize(56, 56)
-            self.setStyleSheet("QPushButton{background:transparent; border:none;}"
-                               "QPushButton:hover{background:rgba(255,209,224,120); border-radius:28px;}")
-            self._side = None
-            self.set_side("right")
-        def set_side(self, side):
-            if side == self._side:
-                return
-            self._side = side
-            from .sprites import render_chat_icon
-            tail = "left" if side == "right" else "right"   # 尖尖朝向宠物
-            grid = render_chat_icon(tail)
-            img = QImage(rgba_bytes(grid), 16, 16, 64, QImage.Format_RGBA8888)
-            pm = QPixmap.fromImage(img.scaled(54, 54, Qt.KeepAspectRatio, Qt.FastTransformation))
-            self.setIcon(QIcon(pm)); self.setIconSize(QSize(54, 54))
-        def enterEvent(self, e):
-            self.win.on_icon_enter()
-        def leaveEvent(self, e):
-            self.win.on_icon_leave()
-
-    class FlowLayout(QLayout):
-        """自动换行布局：每个芯片按文字实际宽度摆放，放不下换行，不截断。"""
-        def __init__(self, parent=None, margin=0, spacing=6):
-            super().__init__(parent)
-            self.setContentsMargins(margin, margin, margin, margin)
-            self._spacing = spacing; self._items = []
-        def addItem(self, item): self._items.append(item)
-        def count(self): return len(self._items)
-        def itemAt(self, i): return self._items[i] if 0 <= i < len(self._items) else None
-        def takeAt(self, i): return self._items.pop(i) if 0 <= i < len(self._items) else None
-        def expandingDirections(self): return Qt.Orientations(0)
-        def hasHeightForWidth(self): return True
-        def heightForWidth(self, w): return self._do(QRect(0, 0, w, 0), True)
-        def setGeometry(self, rect): super().setGeometry(rect); self._do(rect, False)
-        def sizeHint(self): return self.minimumSize()
-        def minimumSize(self):
-            sz = QSize()
-            for it in self._items: sz = sz.expandedTo(it.minimumSize())
-            m = self.contentsMargins()
-            return sz + QSize(m.left() + m.right(), m.top() + m.bottom())
-        def _do(self, rect, test):
-            m = self.contentsMargins()
-            eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
-            x, y, lh = eff.x(), eff.y(), 0
-            for it in self._items:
-                w = it.sizeHint().width(); h = it.sizeHint().height()
-                if x + w > eff.right() + 1 and lh > 0:
-                    x = eff.x(); y += lh + self._spacing; lh = 0
-                if not test: it.setGeometry(QRect(QPoint(x, y), QSize(w, h)))
-                x += w + self._spacing; lh = max(lh, h)
-            return y + lh - rect.y() + m.bottom()
-
-    class ChipsBox(QWidget):
-        def __init__(self, win):
-            super().__init__(win)
-            self.win = win
-            self.lay = FlowLayout(self, margin=0, spacing=6)
-        def relayout(self, width):
-            self.setFixedWidth(width)
-            self.setFixedHeight(max(34, self.lay.heightForWidth(width)))
-        def enterEvent(self, e):
-            self.win.cancel_hide_chips()
-        def leaveEvent(self, e):
-            self.win.on_icon_leave()
-
     class PetWindow(QWidget):
         chat_done = Signal(list, list, list)
         request_done = Signal(str)
@@ -706,9 +511,9 @@ def main():
             self._press_pos = QPoint(0, 0)
             self._pet_x = 0; self._pet_y = 0
             self._last_mask = None
-            self._mask_timer = QTimer(self)          # 兜底：定期同步输入区域
+            self._mask_timer = QTimer(self)          # 低频兜底；主路径=事件驱动即时同步
             self._mask_timer.timeout.connect(self._update_mask)
-            self._mask_timer.start(80)
+            self._mask_timer.start(500)
             self.last_msg = None
             self.last_quick = []
             self.last_tree = []
@@ -793,7 +598,7 @@ def main():
             self.life_timer = QTimer(self); self.life_timer.timeout.connect(self.life_tick)
             self.life_timer.start(config.load_config()["tick_seconds"] * 1000)
             self.hide_chips_timer = QTimer(self); self.hide_chips_timer.setSingleShot(True)
-            self.hide_chips_timer.timeout.connect(self.chips.hide)
+            self.hide_chips_timer.timeout.connect(self._hide_chips)
             self.apply_mode()
             self._update_labels()
             self._place_pet(initial=True)
@@ -914,7 +719,7 @@ def main():
                 self.anim.stop(); self.action = self.static_pose; self.frame = 0
                 self._update_labels()
             else:
-                self.anim.start(80 if self.mode == "lively" else 130)
+                self.anim.start(100 if self.mode == "lively" else 160)
 
         def pick_action(self):
             st = state.load()
@@ -937,8 +742,12 @@ def main():
 
         def tick_anim(self):
             from . import animation
-            dt = 0.08 if self.mode == "lively" else 0.13
-            st = state.load()
+            dt = self.anim.interval() / 1000.0   # 时间驱动，帧率变化不影响动画速度
+            _now = time.time()                   # 状态缓存1s：动画决策容忍1s陈旧，省掉每tick读盘
+            if _now - getattr(self, "_st_cache_t", 0.0) >= 1.0:
+                self._st_cache = state.load()
+                self._st_cache_t = _now
+            st = getattr(self, "_st_cache", None)
             from .life import day_phase
             _night = day_phase()[0] == "night"
             if self._waiting:
@@ -964,30 +773,39 @@ def main():
             self.frame += clip.get("speed", 3) * dt   # 时间驱动，平滑播放一段动画
             if clip.get("spin"):                       # 旋转：循环视角模拟转身
                 self.view = ["front", "side", "back", "side"][int(self.frame) % 4]
+            # 事件驱动层级/掩码（在布局变化处更新），这里只按动作自适应帧率降空闲CPU
+            slow = self.action in ("idle", "sleep", "night_sleep", "rest", "lie", "room", "outing_map", "blink")
             if st and st.get("genome"):
-                self.sprite.setPixmap(self._sprite_pm(st, self.action))
-            self._raise_controls()
+                fq = round(self.frame * 2) / 2 if slow else self.frame   # 慢动作半帧量化→更多缓存命中
+                self._set_sprite(self._sprite_pm(st, self.action, fq))
+            want = 200 if slow else (100 if self.mode == "lively" else 160)
+            if self.anim.interval() != want:
+                self.anim.setInterval(want)
 
         # ---- 渲染 ----
-        def _sprite_pm(self, st, action):
+        def _set_sprite(self, pm):
+            cur = self.sprite.pixmap()
+            if cur is None or cur.cacheKey() != pm.cacheKey():
+                self.sprite.setPixmap(pm)   # 只有画面真的变了才重绘
+
+        def _sprite_pm(self, st, action, frame=None):
+            f = self.frame if frame is None else frame
             grid = None
             if action == "night_sleep":
                 from .sprites import render_sleep_scene
-                grid = render_sleep_scene(st["genome"], self.frame)
+                grid = render_sleep_scene(st["genome"], f)
             elif action == "xmas_tree":
                 from .sprites import render_xmas_scene
-                grid = render_xmas_scene(st["genome"], self.frame)
+                grid = render_xmas_scene(st["genome"], f)
             elif action == "outing_map":
                 from .sprites import render_map_scene
                 o = st.get("outing") or {}
                 dur = max(1.0, o.get("until", 0) - o.get("start", 0))
-                prog = (state.now() - o.get("start", 0)) / dur
-                grid = render_map_scene(st["genome"], self.frame, o.get("dest", "缓存森林"), prog)
+                prog = round((state.now() - o.get("start", 0)) / dur * 50) / 50
+                grid = render_map_scene(st["genome"], f, o.get("dest", "缓存森林"), prog)
             if grid is not None:
-                img = QImage(rgba_bytes(grid), W, H, W * 4, QImage.Format_RGBA8888)
-                return QPixmap.fromImage(img.scaled(W * SCALE, H * SCALE,
-                                                    Qt.KeepAspectRatio, Qt.FastTransformation))
-            return pixmap_for(st, self.frame, action, self.view)
+                return _grid_to_pm(grid)
+            return pixmap_for(st, f, action, self.view)
 
         def _update_labels(self):
             st = state.load()
@@ -1016,7 +834,7 @@ def main():
                 action = self.static_pose
             else:
                 action = self.action
-            self.sprite.setPixmap(self._sprite_pm(st, action))
+            self._set_sprite(self._sprite_pm(st, action))
             from . import net
             self.unread = sum(1 for m in self._messages if m != "…")
             knock_n = len(net.knocks())
@@ -1107,6 +925,11 @@ def main():
                 self.ctx_menu.hide()
             self._pet_hover = False
             self._set_keyboard(0)
+            self._update_mask()
+
+        def _hide_chips(self):
+            self.chips.hide()
+            self._update_mask()
 
         # ---- 图标 / 快捷回复 / 输入 ----
         def rebuild_chips(self):
@@ -1133,6 +956,7 @@ def main():
             self.rebuild_chips()
             self.chips.show(); self.chips.raise_()
             self.hide_chips_timer.stop()
+            self._update_mask()
 
         def cancel_hide_chips(self):
             self.hide_chips_timer.stop()
@@ -1155,6 +979,7 @@ def main():
                                    max(4, bw.y() - ch - 6), cw, ch)
             self.chips.show(); self.chips.raise_()
             self.hide_chips_timer.stop()
+            self._update_mask()
 
         def on_bubble_leave(self):
             self.hide_chips_timer.start(450)
@@ -1179,6 +1004,7 @@ def main():
                 self._input_draft = self.input.text()   # 保存草稿，下次打开还在
             self.input.hide()
             self._set_keyboard(0)
+            self._update_mask()
 
         def _focus_changed(self, old, new):
             # 输入框失焦（点击别处）→收起并保存草稿；点聊天按钮本身交给 toggle 处理
@@ -1198,6 +1024,7 @@ def main():
                 self.input.setFocus(Qt.MouseFocusReason)
                 self.input.activateWindow()
                 self.input.setCursorPosition(len(self.input.text()))
+            self._update_mask()
 
         def send_input(self):
             text = self.input.text().strip()
@@ -1379,6 +1206,7 @@ def main():
                 if wdg.isVisible() and wdg.geometry().contains(pos):
                     return   # 鼠标在按钮/快捷回复上 → 保留，方便点击
             self.icon.hide(); self.cube_btn.hide(); self.chips.hide()
+            self._update_mask()
 
         def _pet_react(self):
             """被摸摸：开心小动作 + 心情上升（节流）+ 偶尔撒娇一句（本地，不耗 token）"""
@@ -1413,7 +1241,7 @@ def main():
                 self._press_pos = e.pos()
                 self._drag_off = e.pos() - self.pet_col.pos()
                 self._dragging = self._over_pet(e.pos())   # 按在宠物上才拖
-                self.ctx_menu.hide()
+                self.ctx_menu.hide(); self._update_mask()
             elif e.button() == Qt.RightButton:
                 self._show_ctx_menu(e.pos())
 
@@ -1460,7 +1288,7 @@ def main():
                 b.setStyleSheet("QPushButton{background:transparent; border:none; color:#4a3b45;"
                                 "font-size:12px; padding:5px 10px; text-align:left; border-radius:7px;}"
                                 "QPushButton:hover{background:#ffe3ec;}")
-                b.clicked.connect(lambda: (fn(), self.ctx_menu.hide()))
+                b.clicked.connect(lambda: (fn(), self.ctx_menu.hide(), self._update_mask()))
                 lay.addWidget(b)
             btn("🖐 摸摸头", lambda: self.send("摸摸你的头"))
             btn("🧊 3D 预览", lambda: __import__("subprocess").Popen(
@@ -1480,6 +1308,7 @@ def main():
             y = max(4, min(pos.y() - mh // 2, self.height() - mh - 4))
             self.ctx_menu.move(x, y)
             self.ctx_menu.show(); self.ctx_menu.raise_()
+            self._update_mask()
 
         def _cycle_closeup(self):
             from .sprites import render_closeup
@@ -1491,6 +1320,7 @@ def main():
             self.big.setPixmap(QPixmap.fromImage(img.scaled(220, 220, Qt.KeepAspectRatio, Qt.FastTransformation)))
             self.big.setStyleSheet("background:transparent; border:none;")
             self.big.show(); self.big.raise_()
+            self._update_mask()
 
         def _cycle_view(self):
             order = ["front", "back", "side"]
@@ -1527,13 +1357,17 @@ def main():
             f.write(f"platformName={QGuiApplication.platformName()}\n")
     except Exception as e:
         pass
-    use_layer = os.environ.get("QT_WAYLAND_SHELL_INTEGRATION") == "layer-shell"
-    if not use_layer:
+    from . import compositor
+    backend = compositor.detect()
+    if backend == "wayland":
         setup_kwin_keepabove()
     w = PetWindow()
-    if use_layer:
+    if backend == "layer-shell":
         w.winId()
         configure_layer_shell(w, side_anchor=15, margins=(0, 0, 0, 0))   # 四边锚定=铺满屏幕
+    elif backend == "x11":
+        w.winId()
+        compositor.x11_keep_above(w)
     w.show()
     # 任务栏托盘图标（悬浮窗控制）
     from PySide6.QtWidgets import QSystemTrayIcon
@@ -1552,295 +1386,8 @@ def main():
     w._tray = tray
     _pin_tray_to_panel(os.getpid())
 
-    if os.environ.get("PET_BUBBLE_SHOT"):
-        def _bs():
-            w.bubble_win.set_messages(["嘿嘿，还不错哦～", "就是有点想你了 (｡•́︿•̀｡)", "你在忙什么呀？"], "right")
-            w.bubble_win.move(50, 50); w.bubble_win.show()
-            QTimer.singleShot(600, lambda: (w.bubble_win.grab().save(os.environ["PET_BUBBLE_SHOT"]), app.quit()))
-        QTimer.singleShot(1000, _bs)
-    if os.environ.get("PET_DESKTOP_GEOM_TEST"):
-        def _geom():
-            w.move(50, 50)
-            def _b():
-                p0 = w.sprite.mapToGlobal(QPoint(0, 0))
-                w.enterEvent(None)
-                def _a():
-                    p1 = w.sprite.mapToGlobal(QPoint(0, 0))
-                    ok = (p0.x(), p0.y()) == (p1.x(), p1.y())
-                    print(f"sprite before=({p0.x()},{p0.y()}) after=({p1.x()},{p1.y()}) "
-                          f"{'✓ 位置不变' if ok else '✗ 偏移'}")
-                    app.quit()
-                QTimer.singleShot(400, _a)
-            QTimer.singleShot(300, _b)
-        QTimer.singleShot(1200, _geom)
-
-    if os.environ.get("PET_DESKTOP_WAIT"):
-        def _wait():
-            w.send("给我讲个长一点的故事吧")
-            QTimer.singleShot(300, lambda: (w.grab().save(os.environ["PET_DESKTOP_WAIT"]), app.quit()))
-        QTimer.singleShot(1200, _wait)
-    if os.environ.get("PET_DESKTOP_ADOPT"):
-        def _ad():
-            w.open_adopt()
-            d = w._adopt_dialog
-            d.input.setText("一只薄荷绿的小恐龙，背上有小刺")
-            d.generate()
-            QTimer.singleShot(800, lambda: (d.grab().save(os.environ["PET_DESKTOP_ADOPT"]), app.quit()))
-        QTimer.singleShot(1200, _ad)
-    if os.environ.get("PET_DESKTOP_HOVER_TEST"):
-        def _mv(gx, gy):
-            from PySide6.QtCore import QPointF, QEvent
-            from PySide6.QtGui import QMouseEvent
-            ev = QMouseEvent(QEvent.MouseMove, QPointF(gx, gy), QPointF(gx, gy),
-                             Qt.NoButton, Qt.NoButton, Qt.NoModifier)
-            w.mouseMoveEvent(ev)
-        def _seq():
-            sp = w.sprite.mapTo(w, QPoint(0, 0))
-            cx, cy = sp.x() + w.sprite.width() // 2, sp.y() + w.sprite.height() // 2
-            _mv(50, 50)
-            def _s1():
-                w.grab().save("/tmp/hover_empty.png")
-                _mv(cx, cy)
-                def _s2():
-                    w.grab().save("/tmp/hover_pet.png")
-                    _mv(50, 50)
-                    def _s3():
-                        w.grab().save("/tmp/hover_left.png")
-                        app.quit()
-                    QTimer.singleShot(1400, _s3)
-                QTimer.singleShot(700, _s2)
-            QTimer.singleShot(400, _s1)
-        QTimer.singleShot(1500, _seq)
-    if os.environ.get("PET_DESKTOP_DRAFT_TEST"):
-        def _dt():
-            w.toggle_input()
-            w.input.setText("草稿内容abc")
-            print("open: visible=", w.input.isVisible(), "text=", w.input.text(), flush=True)
-            w._focus_changed(w.input, None)   # 模拟点击别处失焦
-            print("after focus loss: visible=", w.input.isVisible(), "draft=", repr(w._input_draft), flush=True)
-            w.toggle_input()                  # 重新打开
-            print("reopen: visible=", w.input.isVisible(), "restored=", repr(w.input.text()), flush=True)
-            app.quit()
-        QTimer.singleShot(1500, _dt)
-    if os.environ.get("PET_DESKTOP_MSG_TEST"):
-        def _mt():
-            for i in range(10):
-                w.add_message(f"消息{i+1}", "pet")
-            print("total=", len(w._messages), "unread=", w.unread, "front=", w.bubble_win.label.text(), flush=True)
-            seen = [w.bubble_win.label.text()]
-            for _ in range(9):
-                w._pop_front_message()
-                seen.append(w.bubble_win.label.text() if w.bubble_win.isVisible() else "(empty)")
-            print("shake sequence=", seen, flush=True)
-            print("final unread=", w.unread, "visible=", w.bubble_win.isVisible(), flush=True)
-            app.quit()
-        QTimer.singleShot(1500, _mt)
-    if os.environ.get("PET_DESKTOP_QUICK_TEST"):
-        def _qt():
-            w.send("你在干嘛呀")
-            def _done():
-                print("typed msgs=", w._messages, "front=", repr(w.bubble_win.label.text()), flush=True)
-                w.grab().save("/tmp/quick.png")
-                QTimer.singleShot(300, app.quit)
-            QTimer.singleShot(7000, _done)
-        QTimer.singleShot(1500, _qt)
-    if os.environ.get("PET_DESKTOP_TYPE_TEST"):
-        def _tt():
-            from PySide6.QtTest import QTest
-            w.icon.click()
-            def _g():
-                print("input visible=", w.input.isVisible(), "hasFocus=", w.input.hasFocus(),
-                      "windowActive=", w.isActiveWindow(), flush=True)
-                w.input.insert("你好呀")   # 模拟输入内容
-                print("typed text=", repr(w.input.text()), "focus=", w.input.hasFocus(), flush=True)
-                app.quit()
-            QTimer.singleShot(800, _g)
-        QTimer.singleShot(1500, _tt)
-    if os.environ.get("PET_DESKTOP_EDGE_TEST"):
-        def _et():
-            w.enterEvent(None)
-            def _g():
-                print("W=", w.width(), "pet_col=", w.pet_col.geometry(),
-                      "sprite_w=", w.sprite.width(), "icon=", w.icon.geometry(),
-                      "mask_bbox=", w.mask().boundingRect(), flush=True)
-                w.grab().save("/tmp/edge.png")
-                app.quit()
-            QTimer.singleShot(700, _g)
-        QTimer.singleShot(1500, _et)
-    if os.environ.get("PET_DESKTOP_REHOVER_TEST"):
-        def _rh():
-            from PySide6.QtCore import QPointF, QEvent
-            from PySide6.QtGui import QMouseEvent
-            def mv(x, y):
-                ev = QMouseEvent(QEvent.MouseMove, QPointF(x, y), QPointF(x, y),
-                                 Qt.NoButton, Qt.NoButton, Qt.NoModifier)
-                w.mouseMoveEvent(ev)
-            w.enterEvent(None)
-            print("hover1: icon=", w.icon.isVisible(), flush=True)
-            mv(5, 5)
-            def _s2():
-                print("left: icon=", w.icon.isVisible(), flush=True)
-                w.enterEvent(None)   # 再次碰到宠物
-                print("hover2: icon=", w.icon.isVisible(), flush=True)
-                app.quit()
-            QTimer.singleShot(900, _s2)
-        QTimer.singleShot(1500, _rh)
-    if os.environ.get("PET_DESKTOP_LEAVE_TEST"):
-        def _lt():
-            from PySide6.QtCore import QPointF, QEvent
-            from PySide6.QtGui import QMouseEvent
-            w.enterEvent(None)
-            w.pinned = True   # 即使钉住，移出也应收起按钮
-            print("hover: icon=", w.icon.isVisible(), flush=True)
-            ev = QMouseEvent(QEvent.MouseMove, QPointF(5, 5), QPointF(5, 5),
-                             Qt.NoButton, Qt.NoButton, Qt.NoModifier)
-            w.mouseMoveEvent(ev)   # 移到空白处
-            def _g():
-                from PySide6.QtGui import QCursor
-                pos = w.mapFromGlobal(QCursor.pos())
-                print("left(pinned): icon=", w.icon.isVisible(), "pet_hover=", w._pet_hover,
-                      "cursor_local=", pos, "icon_geom=", w.icon.geometry(),
-                      "over_icon=", w.icon.geometry().contains(pos), flush=True)
-                app.quit()
-            QTimer.singleShot(900, _g)
-        QTimer.singleShot(1500, _lt)
-    if os.environ.get("PET_DESKTOP_INPUT_TEST"):
-        def _it():
-            w.enterEvent(None)
-            w.icon.click()          # 模拟点击聊天按钮
-            def _g():
-                print("input visible=", w.input.isVisible(), "geom=", w.input.geometry(),
-                      "icon=", w.icon.geometry(), "bubble=", w.bubble_win.isVisible(),
-                      "bubble_geom=", w.bubble_win.geometry(), flush=True)
-                w.grab().save("/tmp/input_test.png")
-                app.quit()
-            QTimer.singleShot(600, _g)
-        QTimer.singleShot(1500, _it)
-    if os.environ.get("PET_DESKTOP_PROACTIVE"):
-        def _p():
-            from console_pet import events
-            events.notify("chat", "爸爸你在忙什么呀？", ["在忙呢", "陪你玩"])
-            w.poll_files()
-            def _g1():
-                print("no-hover: bubble=", w.bubble_win.isVisible(), "icon=", w.icon.isVisible(),
-                      "unread=", w.unread, flush=True)
-                w._pet_hover_start()
-                def _gh():
-                    print("hover: bubble=", w.bubble_win.isVisible(), "icon=", w.icon.isVisible(), flush=True)
-                    w.grab().save("/tmp/pro_hover.png")
-                    w.leaveEvent(None)
-                    w.maybe_hide()
-                    def _g2():
-                        print("after-leave: bubble=", w.bubble_win.isVisible(), "icon=", w.icon.isVisible(), flush=True)
-                        app.quit()
-                    QTimer.singleShot(900, _g2)
-                QTimer.singleShot(500, _gh)
-            QTimer.singleShot(500, _g1)
-        QTimer.singleShot(1500, _p)
-    if os.environ.get("PET_DESKTOP_SHAKE_LAST"):
-        def _bmv(x, y):
-            from PySide6.QtCore import QPointF, QEvent
-            from PySide6.QtGui import QMouseEvent
-            ev = QMouseEvent(QEvent.MouseMove, QPointF(x, y), QPointF(x, y),
-                             Qt.NoButton, Qt.NoButton, Qt.NoModifier)
-            w.bubble_win.mouseMoveEvent(ev)
-        def _seq():
-            w._messages = ["最后一条：晚安～"]
-            w._show_bubble_side(w._messages)
-            bw = w.bubble_win
-            import itertools
-            xs = itertools.cycle([5, 30, 55, 30])
-            t_end = time.time() + 2.5
-            def _step():
-                if time.time() < t_end:
-                    if bw.isVisible():
-                        _bmv(bw.bx + next(xs), bw.by + bw.bh // 2)
-                    QTimer.singleShot(40, _step)
-                else:
-                    print("end: visible=", bw.isVisible(), "msgs=", w._messages, flush=True)
-                    w.grab().save("/tmp/last_t0.png")
-                    def _late():
-                        print("late: visible=", bw.isVisible(), flush=True)
-                        w.grab().save("/tmp/last_late.png")
-                        app.quit()
-                    QTimer.singleShot(2200, _late)
-            QTimer.singleShot(1200, _step)
-        QTimer.singleShot(1000, _seq)
-    if os.environ.get("PET_DESKTOP_SHAKE_TEST"):
-        def _bmv(x, y):
-            from PySide6.QtCore import QPointF, QEvent
-            from PySide6.QtGui import QMouseEvent
-            ev = QMouseEvent(QEvent.MouseMove, QPointF(x, y), QPointF(x, y),
-                             Qt.NoButton, Qt.NoButton, Qt.NoModifier)
-            w.bubble_win.mouseMoveEvent(ev)
-        def _seq():
-            w._messages = ["第一条：今天天气不错", "第二条：想你了", "第三条：你在忙什么呀？"]
-            w.last_quick = ["摸摸头", "我也想你", "在忙呢"]
-            w._show_bubble_side(w._messages)
-            bw = w.bubble_win
-            def _hover():
-                _bmv(bw.bx + bw.bw // 2, bw.by + bw.bh // 2)
-                w.grab().save("/tmp/shake_hover.png")
-                xs = [10, 60, 110, 60, 10, 60, 110, 60, 10, 60, 110]
-                def _step(i=0):
-                    if i < len(xs):
-                        _bmv(bw.bx + xs[i], bw.by + bw.bh // 2)
-                        QTimer.singleShot(40, lambda: _step(i + 1))
-                    else:
-                        def _poll():
-                            if bw._throwing:
-                                QTimer.singleShot(150, lambda: w.grab().save("/tmp/shake_fly.png"))
-                                QTimer.singleShot(700, lambda: (w.grab().save("/tmp/shake_after.png"), app.quit()))
-                            else:
-                                QTimer.singleShot(30, _poll)
-                        _poll()
-                QTimer.singleShot(300, _step)
-            QTimer.singleShot(1200, _hover)
-        QTimer.singleShot(1000, _seq)
-    if os.environ.get("PET_DESKTOP_DRAG_TEST"):
-        def _drag():
-            from PySide6.QtCore import QPointF, QEvent
-            from PySide6.QtGui import QMouseEvent
-            p0 = w.pet_col.pos()
-            sp = w.sprite.mapTo(w, QPoint(0, 0))
-            cx, cy = sp.x() + w.sprite.width() // 2, sp.y() + w.sprite.height() // 2
-            w._dragging = True
-            w._press_pos = QPoint(cx, cy)
-            w._drag_off = QPoint(cx, cy) - p0
-            ev = QMouseEvent(QEvent.MouseMove, QPointF(cx - 120, cy - 90), QPointF(cx - 120, cy - 90),
-                             Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
-            w.mouseMoveEvent(ev)
-            def _after():
-                p1 = w.pet_col.pos()
-                print(f"drag pet before=({p0.x()},{p0.y()}) after=({p1.x()},{p1.y()})", flush=True)
-            QTimer.singleShot(800, _after)
-            QTimer.singleShot(9000, app.quit)
-        QTimer.singleShot(2500, _drag)
-    if os.environ.get("PET_DESKTOP_CTXMENU"):
-        def _cm():
-            w._show_ctx_menu(QPoint(w.width() - 100, w.height() - 120))
-            QTimer.singleShot(600, lambda: (w.grab().save(os.environ["PET_DESKTOP_CTXMENU"]), app.quit()))
-        QTimer.singleShot(1200, _cm)
-    if os.environ.get("PET_DESKTOP_VIEW"):
-        w.view = os.environ["PET_DESKTOP_VIEW"]
-        w._update_labels()
-    shot = os.environ.get("PET_DESKTOP_SCREENSHOT")
-    if shot:
-        if os.environ.get("PET_DESKTOP_HOVER"):
-            QTimer.singleShot(2600, lambda: w.enterEvent(None))
-        if os.environ.get("PET_DESKTOP_CHAT"):
-            def _chat():
-                w.enterEvent(None)
-                w.add_message("你好呀，今天过得怎么样？", "user")
-                w.add_message("嘿嘿，还不错哦～", "pet")
-                w.add_message("就是有点想你了 (｡•́︿•̀｡)", "pet")
-                w.last_quick = ["摸摸头", "我也想你", "在忙什么呢"]
-                w.on_icon_enter()
-            QTimer.singleShot(1500, _chat)
-        def _grab():
-            w.grab().save(shot)
-            app.quit()
-        QTimer.singleShot(3500, _grab)
+    from .desktop_debug import install_hooks
+    install_hooks(w, app)
     sys.exit(app.exec())
 
 if __name__ == "__main__":

@@ -242,3 +242,34 @@ console_pet_precmd() { pet notify 2>/dev/null }
 precmd_functions+=(console_pet_precmd)
 pet show 2>/dev/null   # 启动时显示，可替代 pokemon-colorscripts
 ```
+
+## 平台支持（明确边界）
+| 后端 | 体验 | 说明 |
+|---|---|---|
+| **KDE Wayland + layer-shell** | ✅ 完整 | 真置顶、失焦不灰、不抢焦点、拖动零合成器往返。需系统 PySide6 + `libpethelper.so`（`scripts/build-layer-helper.sh`） |
+| Wayland（非 KDE） | ⚠️ 部分 | KWin keepAbove 脚本；其它 compositor 不保证置顶 |
+| X11 | ⚠️ 回退 | 普通置顶窗（`_NET_WM_STATE_ABOVE`），无 layer-shell 特性 |
+| macOS/Windows | ⚠️ 尽力 | 普通置顶窗，像素/终端功能可用，桌面悬浮特性受限 |
+
+后端由 `compositor.detect()` 自动选择。**核心体验以 KDE Wayland 为准**，不承诺全平台一致。
+
+## 代码结构（重构后）
+- `desktop.py`：窗口管理 + 主循环（PetWindow）
+- `desktop_widgets.py`：交互控件（气泡堆叠/流式布局/快捷回复/像素聊天按钮）
+- `desktop_debug.py`：调试/截图钩子（仅环境变量触发）
+- `compositor.py`：合成器后端探测与置顶适配
+- `sprites.py`：场景/形象程序化渲染
+- `tests/`：纯函数单测（genome/sprites/address/budget）+ 情绪/记忆单测 + 事件总线/配置缓存单测
+
+## 开发 / 测试
+```sh
+PYTHONPATH=src python -m unittest discover -s tests   # 纯函数单测
+scripts/build-layer-helper.sh                          # 构建 Wayland helper
+pf-desktop                                             # 启动桌面
+```
+性能（空闲 CPU 约降一半）：
+- 层级/掩码**事件驱动**：只在布局/可见性变化时更新，兜底定时器降为 500ms
+- 空闲动作自动降帧（200ms/tick）+ 半帧量化；画面没变不 `setPixmap`（避免整层表面重绘）
+- 渲染两级缓存：输入→QPixmap（连像素绘制都省）+ 渲染字节→QPixmap
+- 状态读取缓存 1s；配置按 mtime 缓存；事件日志**增量读取**（不再每次全量重解析）
+- 剖析钩子：`PET_PERF_PROBE=/tmp/perf.txt pf-desktop`（12 秒 cProfile 采样）

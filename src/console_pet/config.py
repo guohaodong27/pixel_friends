@@ -87,13 +87,26 @@ def ensure_dirs() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     SPRITE_DIR.mkdir(parents=True, exist_ok=True)
 
+_cfg_cache = None   # (mtime_ns, size, cfg)
+
 def load_config() -> dict:
+    global _cfg_cache
+    import copy
+    try:
+        st = CONFIG_FILE.stat()
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    if _cfg_cache and key and _cfg_cache[0] == key:
+        return copy.deepcopy(_cfg_cache[1])
     cfg = dict(DEFAULT_CONFIG)
-    if CONFIG_FILE.exists():
+    if key:
         try:
             cfg.update(json.loads(CONFIG_FILE.read_text()))
         except Exception:
             pass
+    if key:
+        _cfg_cache = (key, copy.deepcopy(cfg))
     return cfg
 
 def save_config(cfg: dict) -> None:

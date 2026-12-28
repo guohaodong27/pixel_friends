@@ -17,16 +17,31 @@ def append(path, item: dict) -> None:
     with open(path, "a") as f:
         f.write(json.dumps(item, ensure_ascii=False) + "\n")
 
+_read_cache: dict[str, tuple[int, list]] = {}   # path→(已消费字节, 解析结果)
+
 def read_all(path) -> list[dict]:
+    """append-only 日志增量读取：只解析新追加的完整行，避免每次全量重解析。"""
     if not path.exists():
         return []
-    out = []
-    for line in path.read_text().splitlines():
+    key = str(path)
+    size = path.stat().st_size
+    ent = _read_cache.get(key)
+    if ent and ent[0] == size:
+        return list(ent[1])
+    start, lines = (ent[0], ent[1]) if ent and size > ent[0] else (0, [])
+    with open(path, "rb") as f:
+        f.seek(start)
+        data = f.read()
+    nl = data.rfind(b"\n")
+    if nl < 0:                       # 没有新的完整行（可能写了一半）→下次再读
+        return list(lines)
+    for line in data[:nl + 1].decode("utf-8", "replace").splitlines():
         try:
-            out.append(json.loads(line))
+            lines.append(json.loads(line))
         except Exception:
             pass
-    return out
+    _read_cache[key] = (start + nl + 1, lines)
+    return list(lines)
 
 def log_event(kind: str, text: str, pid=None, **extra) -> None:
     append(config.events_file(_pid(pid)), {"kind": kind, "text": text, **extra})
