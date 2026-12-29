@@ -1,0 +1,35 @@
+﻿# 像素朋友 (Pixel Friends) Arch Linux 包
+# 构建: cd packaging/arch && makepkg -si   （KDE Wayland 下获得完整 layer-shell 体验）
+pkgname=pixel-friends
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="像素朋友 (Pixel Friends) — 住在终端提示符与桌面的像素宠物，靠 cc-switch LLM 用量长大"
+arch=('x86_64')
+url="https://github.com/guohaodong27/pixel_friends"
+license=('GPL-3.0-only')
+depends=('python' 'python-pyside6' 'qt6-base' 'layershellqt')
+makedepends=('git' 'gcc' 'pkgconf' 'python-build' 'python-installer' 'python-hatchling')
+optdepends=('cc-switch: 读 LLM 用量喂养宠物'
+            'python-pillow: 照片孵化')
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/pixel_friends"
+  # KDE layer-shell helper（系统 Qt，ABI 匹配；bundled Qt 不兼容 layer-shell）
+  g++ -shared -fPIC -O2 -o libpethelper.so scripts/layer_helper.cpp \
+    $(pkg-config --cflags Qt6Gui) -lLayerShellQtInterface -lQt6Gui -lQt6Core
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$srcdir/pixel_friends"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  local sitedir
+  sitedir=$(python -c 'import site; print(site.getsitepackages()[0])')
+  install -Dm755 libpethelper.so "$pkgdir$sitedir/console_pet/libpethelper.so"
+  install -Dm644 packaging/arch/pixel-friends.desktop "$pkgdir/usr/share/applications/pixel-friends.desktop"
+  install -Dm644 packaging/arch/pixel-friends.png "$pkgdir/usr/share/pixmaps/pixel-friends.png"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

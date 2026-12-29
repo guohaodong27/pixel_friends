@@ -1,0 +1,79 @@
+﻿name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install deps
+        run: pip install -e ".[desktop]" pyinstaller pillow
+      - name: Generate icon
+        run: python packaging/windows/make_icon.py
+      - name: PyInstaller build
+        run: pyinstaller --noconfirm packaging/windows/pixel_friends.spec
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/PixelFriends -DestinationPath dist/PixelFriends-${{ github.ref_name }}-portable.zip
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/PixelFriends-*-Setup.exe
+            dist/PixelFriends-*-portable.zip
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build deps
+        run: pacman -Syu --noconfirm --needed git gcc pkgconf python python-pyside6 layershellqt qt6-base python-build python-installer python-hatchling
+      - name: Prepare PKGBUILD ref
+        shell: bash
+        run: |
+          cd packaging/arch
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            sed -i "s/^pkgver=.*/pkgver=${GITHUB_REF_NAME#v}/" PKGBUILD
+          else
+            sed -i 's/#tag=v$pkgver/#branch=main/' PKGBUILD
+          fi
+      - name: makepkg (non-root)
+        shell: bash
+        run: |
+          useradd -m builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: packaging/arch/*.pkg.tar.zst
+
+  release:
+    needs: [windows, arch]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*
+          generate_release_notes: true

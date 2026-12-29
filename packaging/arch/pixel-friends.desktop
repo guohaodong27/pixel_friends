@@ -1,0 +1,11 @@
+﻿[Desktop Entry]
+Type=Application
+Name=Pixel Friends
+Name[zh_CN]=像素朋友
+Comment=Live-in desktop pixel pet fed by your LLM usage
+Comment[zh_CN]=住在桌面的像素宠物，靠 LLM 用量长大
+Exec=pf-desktop
+Icon=pixel-friends
+Terminal=false
+Categories=Utility;Amusement;
+StartupNotify=false
