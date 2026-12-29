@@ -67,9 +67,16 @@ jobs:
       - name: makepkg (non-root)
         shell: bash
         run: |
-          useradd -m builder
+          set -o pipefail
+          useradd -m builder 2>&1 | tee /tmp/makepkg.log
           chown -R builder:builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm"
+          runuser -u builder -- bash -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm" 2>&1 | tee -a /tmp/makepkg.log
+      - name: Upload build debug logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arch-debug
+          path: /tmp/*.log
       - uses: actions/upload-artifact@v4
         with:
           name: arch
