@@ -5,12 +5,46 @@
 定位：窗口固定尺寸 + 底部 stretch，宠物位置恒定不跳。心情隐藏，💬 提示有话说。
 """
 from __future__ import annotations
-import os, random, sys, threading, time
+import os, random, sys, tempfile, threading, time
 
 WIN_W, WIN_H = 520, 480
 
 PET_LINES = ["嘿嘿，好舒服～(｡•ᴗ•｡)", "蹭蹭～最喜欢被摸摸了！", "咕噜咕噜……",
              "再摸一下嘛～", "尾巴要摇成螺旋桨啦！", "唔……头顶暖暖的 ☁️"]
+
+def _win_noactivate(win, enable):
+    """Windows 等价 layer-shell keyboard=0/1：WS_EX_NOACTIVATE 防抢焦点。
+    enable=True 加回 NOACTIVATE（不抢焦点）；False 去掉并置前（输入框可打字）。"""
+    import ctypes
+    GWL_EXSTYLE, WS_EX_NOACTIVATE = -20, 0x08000000
+    HWND_TOPMOST = -1
+    SWP = 0x0001 | 0x0002 | 0x0010 | 0x0020   # NOSIZE|NOMOVE|NOACTIVATE|FRAMECHANGED
+    u = ctypes.windll.user32
+    u.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    u.GetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    u.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+    u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                               ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    hwnd = int(win.winId())
+    style = u.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+    new = (style | WS_EX_NOACTIVATE) if enable else (style & ~WS_EX_NOACTIVATE)
+    if new != style:
+        u.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new)
+        u.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP)   # 应用样式并重申真置顶
+    if not enable:
+        u.SetForegroundWindow(hwnd)
+
+def _single_instance_guard():
+    """桌面宠物单实例（Windows 命名互斥体）。返回句柄=首个实例；None=已在运行。
+    句柄需存活到进程退出，调用方要持有引用。"""
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    h = k32.CreateMutexW(None, False, "Local\\ConsolePetDesktop.SingleInstance")
+    if ctypes.get_last_error() == 183:   # ERROR_ALREADY_EXISTS
+        k32.CloseHandle(ctypes.c_void_p(h))
+        return None
+    return h
 
 def platform_tweaks():
     if os.environ.get("XDG_SESSION_TYPE") == "wayland" and not os.environ.get("QT_QPA_PLATFORM"):
@@ -71,7 +105,9 @@ def _layer_ptr(win):
 
 def configure_layer_shell(win, side_anchor=10, margins=(30, 30, 30, 30), keyboard=0):
     """用 KDE LayerShellQt 把窗口设为 overlay 层（Wayland 真置顶，凌驾全屏）。需系统 PySide6。
-    keyboard: 0=不抢焦点 1=按需(点击可输入)。"""
+    keyboard: 0=不抢焦点 1=按需(点击可输入)。Windows 走普通置顶窗（main 里设 NOACTIVATE）。"""
+    if sys.platform == "win32":
+        return False
     try:
         lib = _layer_lib()
         ptr = _layer_ptr(win) if lib else None
@@ -84,7 +120,9 @@ def configure_layer_shell(win, side_anchor=10, margins=(30, 30, 30, 30), keyboar
         return False
 
 def set_layer_margins(win, margins):
-    """拖动快速路径：只改边距，不重设 layer/anchors/size。"""
+    """拖动快速路径：只改边距，不重设 layer/anchors/size。Windows 客户端移动本就生效。"""
+    if sys.platform == "win32":
+        return False
     try:
         lib = _layer_lib()
         ptr = _layer_ptr(win) if lib else None
@@ -97,7 +135,13 @@ def set_layer_margins(win, margins):
         return False
 
 def set_layer_keyboard(win, mode):
-    """0=不抢焦点 1=按需(输入框可打字)。"""
+    """0=不抢焦点 1=按需(输入框可打字)。按后端分派：Windows=WS_EX_NOACTIVATE 切换。"""
+    if sys.platform == "win32":
+        try:
+            _win_noactivate(win, mode == 0)
+            return True
+        except Exception:
+            return False
     try:
         lib = _layer_lib()
         ptr = _layer_ptr(win) if lib else None
@@ -236,6 +280,12 @@ def voxel_main():
 
 def main():
     platform_tweaks()
+    _instance_guard = None
+    if sys.platform == "win32":
+        _instance_guard = _single_instance_guard()   # 单实例：重复启动会出各种诡异 bug
+        if _instance_guard is None:
+            print("桌面宠物已经在运行啦（单实例），本实例退出。")
+            return
     try:
         from PySide6.QtCore import Qt, QTimer, Signal, QPoint, QEvent, QRect, QSize
         from PySide6.QtGui import QAction, QImage, QPixmap, QIcon, QCursor
@@ -477,7 +527,11 @@ def main():
 
         def __init__(self):
             super().__init__()
-            self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+            if sys.platform == "win32":
+                # Qt.Tool=无任务栏按钮；WA_TranslucentBackground → WS_EX_LAYERED 逐像素 alpha
+                self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+            else:
+                self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
             # 不抢焦点由 layer-shell keyboard=0 保证；打字时临时切 keyboard=1
             self.setAttribute(Qt.WA_TranslucentBackground)
             self.setAttribute(Qt.WA_ShowWithoutActivating)
@@ -486,6 +540,8 @@ def main():
                 self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
             scr = QApplication.primaryScreen().availableGeometry()
             self.setFixedSize(scr.width(), scr.height())   # 全屏透明 overlay，宠物在窗口内移动
+            if sys.platform == "win32":
+                self.move(scr.topLeft())   # Windows 需显式铺满屏幕（Wayland 由 layer 四边锚定）
             self.frame = 0
             self.view = "front"
             self.action = "idle"
@@ -986,7 +1042,7 @@ def main():
 
         def _pop_front_message(self):
             if os.environ.get("PET_BUBBLE_DEBUG"):
-                with open("/tmp/bubble_debug.log", "a") as f:
+                with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a") as f:
                     f.write(f"{time.time():.3f} pop msgs={self._messages}\n")
             if self._messages:
                 self._messages.pop()
@@ -1356,7 +1412,7 @@ def main():
     app.setQuitOnLastWindowClosed(True)
     try:
         from PySide6.QtGui import QGuiApplication
-        with open("/tmp/pet_appid.log", "w") as f:
+        with open(os.path.join(tempfile.gettempdir(), "pet_appid.log"), "w") as f:
             f.write(f"desktopFileName={QGuiApplication.desktopFileName()}\n")
             f.write(f"applicationName={QGuiApplication.applicationName()}\n")
             f.write(f"platformName={QGuiApplication.platformName()}\n")
@@ -1373,6 +1429,9 @@ def main():
     elif backend == "x11":
         w.winId()
         compositor.x11_keep_above(w)
+    elif backend == "windows":
+        w.winId()
+        _win_noactivate(w, True)   # 平时不抢焦点；打字时 _set_keyboard(1) 临时解除
     w.show()
     # 任务栏托盘图标（悬浮窗控制）
     from PySide6.QtWidgets import QSystemTrayIcon

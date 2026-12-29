@@ -5,11 +5,13 @@
 layer-shell 依赖 KDE LayerShellQt（libpethelper.so），非 KDE Wayland 不保证。
 """
 from __future__ import annotations
-import os, subprocess
+import os, subprocess, sys
 
 
 def detect() -> str:
-    """返回当前桌面后端：layer-shell / wayland / x11 / other。"""
+    """返回当前桌面后端：windows / layer-shell / wayland / x11 / other。"""
+    if sys.platform == "win32":
+        return "windows"
     if os.environ.get("QT_WAYLAND_SHELL_INTEGRATION") == "layer-shell":
         return "layer-shell"
     st = os.environ.get("XDG_SESSION_TYPE", "")
@@ -34,6 +36,7 @@ def x11_keep_above(win) -> bool:
 
 def describe() -> str:
     return {
+        "windows": "Windows · 全屏分层透明窗（原生置顶/点击穿透）",
         "layer-shell": "KDE Wayland · layer-shell overlay（完整体验）",
         "wayland": "Wayland · KWin keepAbove（非 KDE 不保证置顶）",
         "x11": "X11 · 普通置顶窗（回退）",

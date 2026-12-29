@@ -1,6 +1,6 @@
 """桌面交互控件：气泡堆叠/流式布局/快捷回复盒/像素聊天按钮。从 desktop.main 抽离。"""
 from __future__ import annotations
-import os, time
+import os, tempfile, time
 from PySide6.QtCore import Qt, QTimer, QRect, QPoint, QSize
 from PySide6.QtGui import QImage, QPixmap, QIcon
 from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QLayout
@@ -36,7 +36,7 @@ class BubbleWindow(QWidget):
         return QRect(self.bx, self.by, self.bw, self.bh)
     def set_messages(self, msgs, side="left"):
         if os.environ.get("PET_BUBBLE_DEBUG"):
-            with open("/tmp/bubble_debug.log", "a") as f:
+            with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a") as f:
                 f.write(f"{time.time():.3f} set_messages n={len(msgs)} throwing={self._throwing} msgs={msgs}\n")
         if self._throwing:                     # 新消息到来→取消扔卡动画
             self._throw_timer.stop(); self._throwing = False
@@ -104,7 +104,7 @@ class BubbleWindow(QWidget):
             self.throw_front(self._shake_dir, max(0.7, min(2.6, spd / 450.0)))  # 方向+速度
     def throw_front(self, direction=-1, speed=1.0):
         if os.environ.get("PET_BUBBLE_DEBUG"):
-            with open("/tmp/bubble_debug.log", "a") as f:
+            with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a") as f:
                 f.write(f"{time.time():.3f} throw_front n={self.n} dir={direction} spd={speed:.2f}\n")
         if self._throwing:
             return

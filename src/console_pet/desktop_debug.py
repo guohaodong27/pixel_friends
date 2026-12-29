@@ -1,6 +1,6 @@
 """桌面宠物调试/截图钩子（仅环境变量触发）。从 desktop.main 抽离，主文件聚焦生产逻辑。"""
 from __future__ import annotations
-import os, sys, time
+import os, sys, tempfile, time
 from PySide6.QtCore import Qt, QTimer, QPoint
 
 
@@ -53,13 +53,13 @@ def install_hooks(w, app):
             cx, cy = sp.x() + w.sprite.width() // 2, sp.y() + w.sprite.height() // 2
             _mv(50, 50)
             def _s1():
-                w.grab().save("/tmp/hover_empty.png")
+                w.grab().save((os.path.join(tempfile.gettempdir(), "hover_empty.png")))
                 _mv(cx, cy)
                 def _s2():
-                    w.grab().save("/tmp/hover_pet.png")
+                    w.grab().save((os.path.join(tempfile.gettempdir(), "hover_pet.png")))
                     _mv(50, 50)
                     def _s3():
-                        w.grab().save("/tmp/hover_left.png")
+                        w.grab().save((os.path.join(tempfile.gettempdir(), "hover_left.png")))
                         app.quit()
                     QTimer.singleShot(1400, _s3)
                 QTimer.singleShot(700, _s2)
@@ -94,7 +94,7 @@ def install_hooks(w, app):
             w.send("你在干嘛呀")
             def _done():
                 print("typed msgs=", w._messages, "front=", repr(w.bubble_win.label.text()), flush=True)
-                w.grab().save("/tmp/quick.png")
+                w.grab().save((os.path.join(tempfile.gettempdir(), "quick.png")))
                 QTimer.singleShot(300, app.quit)
             QTimer.singleShot(7000, _done)
         QTimer.singleShot(1500, _qt)
@@ -117,7 +117,7 @@ def install_hooks(w, app):
                 print("W=", w.width(), "pet_col=", w.pet_col.geometry(),
                       "sprite_w=", w.sprite.width(), "icon=", w.icon.geometry(),
                       "mask_bbox=", w.mask().boundingRect(), flush=True)
-                w.grab().save("/tmp/edge.png")
+                w.grab().save((os.path.join(tempfile.gettempdir(), "edge.png")))
                 app.quit()
             QTimer.singleShot(700, _g)
         QTimer.singleShot(1500, _et)
@@ -166,7 +166,7 @@ def install_hooks(w, app):
                 print("input visible=", w.input.isVisible(), "geom=", w.input.geometry(),
                       "icon=", w.icon.geometry(), "bubble=", w.bubble_win.isVisible(),
                       "bubble_geom=", w.bubble_win.geometry(), flush=True)
-                w.grab().save("/tmp/input_test.png")
+                w.grab().save((os.path.join(tempfile.gettempdir(), "input_test.png")))
                 app.quit()
             QTimer.singleShot(600, _g)
         QTimer.singleShot(1500, _it)
@@ -181,7 +181,7 @@ def install_hooks(w, app):
                 w._pet_hover_start()
                 def _gh():
                     print("hover: bubble=", w.bubble_win.isVisible(), "icon=", w.icon.isVisible(), flush=True)
-                    w.grab().save("/tmp/pro_hover.png")
+                    w.grab().save((os.path.join(tempfile.gettempdir(), "pro_hover.png")))
                     w.leaveEvent(None)
                     w.maybe_hide()
                     def _g2():
@@ -212,10 +212,10 @@ def install_hooks(w, app):
                     QTimer.singleShot(40, _step)
                 else:
                     print("end: visible=", bw.isVisible(), "msgs=", w._messages, flush=True)
-                    w.grab().save("/tmp/last_t0.png")
+                    w.grab().save((os.path.join(tempfile.gettempdir(), "last_t0.png")))
                     def _late():
                         print("late: visible=", bw.isVisible(), flush=True)
-                        w.grab().save("/tmp/last_late.png")
+                        w.grab().save((os.path.join(tempfile.gettempdir(), "last_late.png")))
                         app.quit()
                     QTimer.singleShot(2200, _late)
             QTimer.singleShot(1200, _step)
@@ -234,7 +234,7 @@ def install_hooks(w, app):
             bw = w.bubble_win
             def _hover():
                 _bmv(bw.bx + bw.bw // 2, bw.by + bw.bh // 2)
-                w.grab().save("/tmp/shake_hover.png")
+                w.grab().save((os.path.join(tempfile.gettempdir(), "shake_hover.png")))
                 xs = [10, 60, 110, 60, 10, 60, 110, 60, 10, 60, 110]
                 def _step(i=0):
                     if i < len(xs):
@@ -243,8 +243,8 @@ def install_hooks(w, app):
                     else:
                         def _poll():
                             if bw._throwing:
-                                QTimer.singleShot(150, lambda: w.grab().save("/tmp/shake_fly.png"))
-                                QTimer.singleShot(700, lambda: (w.grab().save("/tmp/shake_after.png"), app.quit()))
+                                QTimer.singleShot(150, lambda: w.grab().save((os.path.join(tempfile.gettempdir(), "shake_fly.png"))))
+                                QTimer.singleShot(700, lambda: (w.grab().save((os.path.join(tempfile.gettempdir(), "shake_after.png"))), app.quit()))
                             else:
                                 QTimer.singleShot(30, _poll)
                         _poll()
