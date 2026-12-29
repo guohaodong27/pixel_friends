@@ -48,6 +48,7 @@ DEFAULT_CONFIG = {
     "energy_per_level_sq": 15,
     "egg_hatch_energy": 4,
     "desktop": {"animation": "lively", "static_pose": "idle"},
+    "scene_quality": "soft",                  # 场景画质门控：soft柔化抗锯齿 / crisp硬像素
     "llm": {"protocol": "claude-cli", "base_url": "", "api_key": "",
             "model": "", "vision": True, "timeout": 90},
     "community": {"key": ""},

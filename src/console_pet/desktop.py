@@ -390,6 +390,7 @@ def main():
         return pm
 
     _pm_key_cache = {}   # 输入→QPixmap：输入没变直接复用，连像素绘制都省掉
+    _hq_cache = {}       # 高质量场景缓存（QPainter渲染较重，按帧+画质+基因缓存）
 
     def pixmap_for(st, frame, action, view="front"):
         import json as _json
@@ -896,8 +897,17 @@ def main():
                 from .sprites import render_sleep_scene
                 grid = render_sleep_scene(st["genome"], f)
             elif action == "xmas_tree":
-                from .sprites import render_xmas_scene
-                grid = render_xmas_scene(st["genome"], f)
+                from . import scene_hq
+                import json as _json
+                quality = config.load_config().get("scene_quality", "soft")
+                key = ("xmas", int(f), quality, _json.dumps(st["genome"], sort_keys=True))
+                pm = _hq_cache.get(key)
+                if pm is None:
+                    pm = scene_hq.render_scene(st["genome"], "xmas", int(f), W * SCALE, quality)
+                    if len(_hq_cache) > 24:
+                        _hq_cache.clear()
+                    _hq_cache[key] = pm
+                return pm
             elif action == "outing_map":
                 from .sprites import render_map_scene
                 o = st.get("outing") or {}
