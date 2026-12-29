@@ -84,5 +84,50 @@ class TestSetupWarnings(unittest.TestCase):
         self.assertEqual(self.sent, [])
 
 
+class TestPresetLines(unittest.TestCase):
+    def test_reminder_variants(self):
+        from console_pet import setup_lines
+        for key in ("ccswitch_missing", "ccswitch_empty", "llm"):
+            self.assertGreaterEqual(len(setup_lines.REMINDERS[key]), 2)
+            t = setup_lines.reminder(key, "原因X", "2026-12-29")
+            self.assertIn("原因X", t)
+            self.assertEqual(t, setup_lines.reminder(key, "原因X", "2026-12-29"))  # 当天稳定
+        days = {setup_lines.reminder("llm", "r", f"2026-12-{d:02d}") for d in range(1, 15)}
+        self.assertGreater(len(days), 1)   # 跨天有变化
+
+    def test_match_help(self):
+        from console_pet import setup_lines as sl
+        self.assertEqual(sl.match_help("知道啦"), "ack")
+        self.assertEqual(sl.match_help("怎么配置？"), "general")
+        self.assertEqual(sl.match_help("库在哪？"), "ccswitch")
+        self.assertEqual(sl.match_help("怎么配 LLM？"), "llm")
+        self.assertIsNone(sl.match_help("今天天气不错"))
+
+    def test_help_reply_tree_shape(self):
+        from console_pet import setup_lines as sl
+        for topic in ("general", "ccswitch", "llm"):
+            bubbles, quick, tree = sl.help_reply(topic)
+            self.assertTrue(bubbles)
+            self.assertEqual([n["label"] for n in tree], quick)
+            for n in tree:
+                self.assertTrue(n["reply"])
+                for sub in n["quick_replies"]:
+                    self.assertTrue(sub["reply"])
+
+    def test_chat_reply_help_offline(self):
+        from console_pet import chat, state
+        st = state.default_state()
+        st.update({"name": "测试", "genome": {"seed": 1}, "hatched": True})
+        def boom(*a, **k):
+            raise AssertionError("LLM should not be called for preset help")
+        with mock.patch.object(chat.llm, "ask_json", side_effect=boom), \
+             mock.patch.object(chat.llm, "ask", side_effect=boom):
+            r = chat.reply(st, "怎么配置？", want_quick=True)
+        self.assertTrue(r["bubbles"])
+        self.assertTrue(r["quick_tree"])
+        self.assertIn("pf setup", " ".join(r["bubbles"]) + " ".join(
+            x["reply"][0] for n in r["quick_tree"] for x in [n] if n["reply"]))
+
+
 if __name__ == "__main__":
     unittest.main()

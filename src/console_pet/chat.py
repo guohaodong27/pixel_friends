@@ -280,8 +280,13 @@ def reply(st: dict, user_text: str, want_quick: bool = False) -> dict:
                 new = _act.modify_action(st, sa, user_text)  # 按用户意见改动作
                 if new:
                     st["showing_off"] = new["id"]; st["showing_off_until"] = state.now() + 180
+    from . import setup_lines
+    _help = setup_lines.match_help(user_text)
     bubbles, quick, quick_tree = [], [], []
-    if want_quick:
+    if _help:
+        # 配置类追问：预置指引对话树，零 LLM 离线可答
+        bubbles, quick, quick_tree = setup_lines.help_reply(_help)
+    elif want_quick:
         obj = llm.ask_json(prompt)
         if obj:
             msgs = obj.get("messages") or ([obj["reply"]] if obj.get("reply") else [])

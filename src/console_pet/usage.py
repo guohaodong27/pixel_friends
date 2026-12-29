@@ -35,11 +35,11 @@ def energy_by_date(since_date: str) -> dict[str, float]:
     except Exception:
         return {}
 
-def db_issue() -> str | None:
-    """用量库不可用的原因；正常返回 None。"""
+def db_status() -> tuple:
+    """(kind, reason)：kind=None 正常；missing/empty/unreadable 供预置提醒选变体。"""
     db = config.CCSWITCH_DB
     if not db.exists():
-        return f"找不到 cc-switch 用量库（找过 {db}）"
+        return "missing", f"找不到 cc-switch 用量库（找过 {db}）"
     try:
         con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=2)
         n = 0
@@ -50,10 +50,14 @@ def db_issue() -> str | None:
                 pass
         con.close()
     except Exception:
-        return "cc-switch 用量库读不了"
+        return "unreadable", "cc-switch 用量库读不了"
     if n == 0:
-        return "cc-switch 用量库是空的（确认 cc-switch 在运行且会话同步开着）"
-    return None
+        return "empty", "cc-switch 用量库是空的（确认 cc-switch 在运行且会话同步开着）"
+    return None, ""
+
+def db_issue() -> str | None:
+    """用量库不可用的原因；正常返回 None。"""
+    return db_status()[1] or None
 
 def total_energy(since_date: str) -> tuple[float, str]:
     by_date = energy_by_date(since_date)
