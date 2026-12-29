@@ -83,6 +83,95 @@ pf init --install                   # 接入 PowerShell 提示符（追加到 $P
 pf status ; pf_chat "你好呀" ; pf daemon stop   # 日常命令与 Linux 一致（pf = pet 别名）
 ```
 
+## 使用
+
+### 获得第一只宠物
+```bash
+pf hatch -d "奶油色垂耳兔，眼睛亮晶晶"   # LLM 按描述设计外观/名字
+pf hatch -p 照片.jpg --now               # 按照片设计，跳过蛋阶段立即孵化
+pf adopt                                 # 或去领养中心跟店员对话领养（桌面 🏠 按钮同）
+pf daemon start                          # 后台守护：靠 cc-switch 用量喂养、生活、留言
+pf-desktop                               # 桌面宠物（Windows：开始菜单"像素朋友"或安装目录 pf-desktop.exe）
+```
+不配 LLM 也能孵化/陪伴（离线口癖），但外观设计与聊天会更受限。
+
+### 桌面交互
+| 操作 | 效果 |
+|---|---|
+| 悬停宠物 | 出现聊天按钮+气泡；移开 600ms 自动收起 |
+| 点击聊天按钮 | 展开输入框直接打字，回车发送 |
+| 悬停气泡 | 快捷回复盒（预生成树，点击零等待零 LLM 调用） |
+| 来回摇晃气泡 | "扔掉"前卡看下一条消息；最后一条扔完直接消失 |
+| 拖动宠物 | 自由移动，位置记忆 |
+| 点击宠物（非拖动） | 钉住/收起气泡 |
+| 右键宠物 | 小菜单：摸摸头/3D 预览/特写/视角/动画/装扮… |
+| 托盘图标 | 显示/隐藏、领养中心、3D 预览、退出 |
+
+- 安静陪伴为主：idle 主导、极少跳跃；深夜睡觉；等 LLM 时"回房间"打盹。
+- 新留言不弹窗：名字旁出现 💬 并轻轻挥手，悬停才看内容。
+
+### 终端使用
+```bash
+pf_chat "你好呀"          # 一次性聊天
+pf_chat -c                # 连续对话（/exit 退出）
+pf status / pf show       # 状态 / 像素画
+pf diary / pf friends     # 日记 / 朋友
+pf init --install         # 接入 shell 提示符（Linux zsh / Windows PowerShell）
+```
+接入后提示符显示 `🐾名字·Lv3`、未读留言 💬n、变异预兆 ❗；每次回提示符自动展示未读留言。
+
+### 成长与生活
+- 能量来自 cc-switch 每日 LLM 用量 (输入+输出+0.1×缓存)/1000；聊天/玩耍也给少量。
+- 蛋→幼年体→成长体→成熟体→完全体；随机变异先有预兆（"后背痒痒的…"）再成真。
+- 它会出门探险、交朋友、收纪念品、过节，有自己的情绪和分级记忆——多陪它聊天，它会记住你。
+
+## 配置 LLM
+宠物的聊天/外观设计/变异等走 LLM；**安装包不含密钥**，需自行配置（配置文件 `~/.console_pet/config.json`）。
+
+### 方式一：交互式向导（推荐）
+```bash
+pf setup
+```
+按提示选协议 → Base URL → API Key（不回显）→ 模型名 → 自动连通性测试。
+
+### 方式二：一条命令
+```bash
+pf setup --protocol responses --base-url "https://你的网关/v1" --api-key "你的key" --model "模型名"
+```
+
+### 方式三：直接编辑 config.json
+```json
+{
+  "llm": {
+    "protocol": "responses",
+    "base_url": "https://你的网关/v1",
+    "api_key": "你的key",
+    "model": "模型名",
+    "vision": true,
+    "timeout": 90
+  }
+}
+```
+
+### 协议选择
+| protocol | 端点 | 适用 |
+|---|---|---|
+| `responses` | `POST {base_url}/responses` | OpenAI Responses API 网关 |
+| `openai` | `POST {base_url}/chat/completions` | OpenAI 兼容网关 |
+| `anthropic` | `POST {base_url}/messages` | Anthropic 兼容 |
+| `claude-cli` | 本地 `claude` 命令 | 已装 Claude CLI |
+| `none` | 不联网 | 完全离线口癖 |
+
+### 验证与管理
+```bash
+pf llm show     # 查看配置（key 掩码，仅首尾 4 位）
+pf llm test     # 连通性测试
+pf llm models   # 拉模型列表
+```
+- key 支持 `env:变量名` 写法（从环境变量读，不落盘）；配置文件权限自动 600。
+- **网关慢/失败是正常路径**：宠物静默降级内置口癖，不会"死"；等待时播"回房间"动画。
+- 密钥不进 git 仓库、不进安装包；分享截图/日志时勿贴 config.json。
+
 ## 领养中心（大型店面场景）
 桌面"🏠 去领养中心"打开像素店面：招牌/条纹遮阳棚/橱窗小动物/店员。
 - **悬停店员** → 显示对话气泡（借用宠物对话机制）。
@@ -252,17 +341,18 @@ pet outfits generate <节日> [N]   # LLM 生成新节日装扮
 `~/.console_pet/config.json`（全平台统一；可选，覆盖默认值）：
 ```json
 {
-  "llm_backend": "claude",        // 或 "none" 完全离线
-  "claude_model": "haiku",
+  "llm": {"protocol": "responses", "base_url": "https://你的网关/v1",
+          "api_key": "你的key", "model": "模型名", "vision": true, "timeout": 90},
   "tick_seconds": 60,
-  "proactive_min_gap_minutes": 25,
-  "proactive_chance": 0.30,
-  "mutation_chance": 0.02,
-  "energy_per_level_sq": 15,      // 升到 Lv n 需要累计 15*n² 能量
+  "proactive_interval_minutes": [25, 35],   // 白天约30分钟一件事
+  "sleep_hours": [23, 7],                   // 深夜睡觉，主动对话=0
+  "mutation_interval_days": [7, 15],        // 变异节奏
+  "energy_per_level_sq": 15,                // 升到 Lv n 需要累计 15*n² 能量
   "egg_hatch_energy": 4,
   "desktop": {"animation": "lively", "static_pose": "idle"}
 }
 ```
+LLM 配置详见上文"配置 LLM"节（`pf setup` 向导）。
 能量 = (输入+输出 token + 0.1×缓存 token)/1000，按天从 cc-switch 汇总；聊天/玩耍也给少量能量。
 
 数据都在 `~/.console_pet/`：`state.json`（状态）、`chat.jsonl`（聊天记录）、
