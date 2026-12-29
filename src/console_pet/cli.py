@@ -185,6 +185,9 @@ def cmd_status(a):
     if st.get("pending_request"):
         print(f"{MAG}❓ 待回应需求：{st['pending_request']['text']}{RST}")
     print(f"{DIM}聊天 {st['chat_count']} 次 · 今日用量{'已' if st.get('last_usage_date')==time.strftime('%Y-%m-%d') else '未'}进食{RST}")
+    from .life import setup_issues
+    for _, _txt in setup_issues():
+        print(f"{DIM}⚙️ {_txt}{RST}")
 
 def cmd_prompt(a):
     st = state.load()

@@ -35,6 +35,26 @@ def energy_by_date(since_date: str) -> dict[str, float]:
     except Exception:
         return {}
 
+def db_issue() -> str | None:
+    """用量库不可用的原因；正常返回 None。"""
+    db = config.CCSWITCH_DB
+    if not db.exists():
+        return f"找不到 cc-switch 用量库（找过 {db}）"
+    try:
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=2)
+        n = 0
+        for t in ("usage_daily_rollups", "proxy_request_logs"):
+            try:
+                n += con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            except Exception:
+                pass
+        con.close()
+    except Exception:
+        return "cc-switch 用量库读不了"
+    if n == 0:
+        return "cc-switch 用量库是空的（确认 cc-switch 在运行且会话同步开着）"
+    return None
+
 def total_energy(since_date: str) -> tuple[float, str]:
     by_date = energy_by_date(since_date)
     return sum(by_date.values()), (max(by_date) if by_date else "")

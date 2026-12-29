@@ -257,6 +257,33 @@ def random_event(st: dict, force: str | None = None, burst: bool = False, label:
         st["last_proactive_at"] = state.now()
     return kind
 
+def setup_issues() -> list:
+    """当前配置问题 [(key, 宠物口吻提示)]，供留言提醒与 status 直显。"""
+    from . import llm, usage
+    out = []
+    u = usage.db_issue()
+    if u:
+        out.append(("ccswitch", f"唔……我还没饭吃：{u}。库在别处就用环境变量 PET_CCSWITCH_DB 指给我，"
+                                f"不然确认 cc-switch 装好并在运行哦"))
+    l = llm.setup_issue()
+    if l:
+        out.append(("llm", f"妈妈，我还听不到你的声音（LLM {l}）……运行 pf setup 给我接上语言模型嘛，"
+                           f"不然我只能说口癖啦"))
+    return out
+
+def _setup_warnings(st: dict) -> None:
+    """配置问题→宠物留言提醒；每类每天最多一次，问题解决后清除记录。"""
+    today = time.strftime("%Y-%m-%d")
+    warns = st.setdefault("setup_warns", {})
+    issues = dict(setup_issues())
+    for key, text in issues.items():
+        if warns.get(key) != today:
+            warns[key] = today
+            events.notify("setup", "⚙️ " + text)
+    for key in list(warns):
+        if key not in issues:
+            del warns[key]
+
 def tick(st: dict, cfg: dict) -> None:
     """One life tick. Caller holds the lock and saves state."""
     events.set_pet(st.get("pet_id"))          # 事件写入当前宠物，避免多宠物串箱
@@ -268,6 +295,7 @@ def tick(st: dict, cfg: dict) -> None:
     emotion.expire(st)
     st["last_tick_at"] = now
     milestones = sync_usage(st, cfg)
+    _setup_warnings(st)
     if "hatch" in milestones:
         events.notify("hatch", f"🎉 咔哒…蛋壳裂开了！{st['name']}出生啦！以后请多关照～", ["欢迎出生！", "你好呀！", "摸摸头"])
         memory.record(st, "我破壳出生啦，第一次见到你", "milestone", 0.95)

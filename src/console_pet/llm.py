@@ -19,6 +19,23 @@ def _llm_cfg() -> dict:
             "base_url": "", "api_key": "", "vision": True}
 
 
+def setup_issue() -> str | None:
+    """LLM 未配置/不可用的原因；已配置或主动离线(none)返回 None。"""
+    c = _llm_cfg()
+    proto = c.get("protocol") or "claude-cli"
+    if proto == "none":
+        return None                      # 主动离线，不打扰
+    if proto in ("claude-cli", "claude"):
+        import shutil
+        return None if shutil.which("claude") else "找不到本地 claude CLI"
+    if not (c.get("base_url") or "").strip():
+        return "未填 base_url"
+    if not _resolve_key(c.get("api_key") or "").strip():
+        return "未填 api_key"
+    if not (c.get("model") or "").strip():
+        return "未填 model"
+    return None
+
 def _resolve_key(k: str) -> str:
     if isinstance(k, str) and k.startswith("env:"):
         return os.environ.get(k[4:], "")
