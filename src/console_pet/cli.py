@@ -419,6 +419,41 @@ def cmd_desktop(a):
     from .desktop import main as dm
     dm()
 
+PS_SNIPPET = r'''# >>> console_pet >>>
+# 像素朋友 (Pixel Friends) PowerShell 集成：提示符宠物段 + 未读留言
+if (-not ("ConsolePet.VT" -as [type])) {
+    try {
+        Add-Type -Name VT -Namespace ConsolePet -MemberDefinition @"
+[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int n);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);
+"@
+        $h = [ConsolePet.VT]::GetStdHandle(-11); $m = [uint32]0
+        if ([ConsolePet.VT]::GetConsoleMode($h, [ref]$m)) {
+            [ConsolePet.VT]::SetConsoleMode($h, $m -bor 4) | Out-Null   # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        }
+    } catch {}
+}
+if (-not (Test-Path Function:\global:console_pet_orig_prompt)) {
+    if (Test-Path Function:\global:prompt) {
+        Copy-Item Function:\global:prompt Function:\global:console_pet_orig_prompt
+    } else {
+        function global:console_pet_orig_prompt {
+            "PS $($executionContext.SessionState.Path.CurrentLocation)$('>' * ($nestedPromptLevel + 1)) "
+        }
+    }
+}
+function global:prompt {
+    if (Get-Command pet -ErrorAction SilentlyContinue) {
+        pet notify 2>$null
+        $seg = (pet prompt 2>$null | Out-String).TrimEnd()
+        if ($seg) { return "$seg $(console_pet_orig_prompt)" }
+    }
+    console_pet_orig_prompt
+}
+if (Get-Command pet -ErrorAction SilentlyContinue) { pet welcome --first 2>$null }
+# <<< console_pet <<<'''
+
 ZSH_SNIPPET = '''# >>> console_pet >>>
 setopt PROMPT_SUBST
 PROMPT='$(pet prompt 2>/dev/null) '"$PROMPT"
@@ -429,7 +464,40 @@ command -v pet >/dev/null && pet show --no-banner 2>/dev/null | fastfetch -c $HO
 command -v pet >/dev/null && pet welcome 2>/dev/null
 # <<< console_pet <<<'''
 
+def _powershell_profile_path():
+    """$PROFILE.CurrentUserAllHosts：对 Windows PowerShell 5.1 与 PowerShell 7 都生效的宿主无关配置。"""
+    import subprocess
+    for exe in ("powershell", "pwsh"):
+        try:
+            r = subprocess.run([exe, "-NoProfile", "-Command", "$PROFILE.CurrentUserAllHosts"],
+                               capture_output=True, text=True, encoding="oem",
+                               errors="replace", timeout=15)
+            p = r.stdout.strip()
+            if p:
+                return p
+        except Exception:
+            continue
+    return str(config.Path.home() / "Documents" / "WindowsPowerShell" / "profile.ps1")
+
+def _init_powershell(a):
+    profile = config.Path(_powershell_profile_path())
+    if not a.install:
+        print(PS_SNIPPET)
+        print(f"\n{DIM}把以上内容加到 {profile} 末尾（或运行 pet init --install 自动追加）{RST}")
+        return
+    content = profile.read_text(encoding="utf-8") if profile.exists() else ""
+    if ">>> console_pet >>>" in content:
+        print(f"{profile} 已经接入过了。")
+        return
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    with open(profile, "a", encoding="utf-8") as f:
+        f.write("\n" + PS_SNIPPET + "\n")
+    print(f"已追加到 {profile}，新开 PowerShell 即可看到宠物提示符。")
+
 def cmd_init(a):
+    if sys.platform == "win32":
+        _init_powershell(a)
+        return
     if not a.install:
         print(ZSH_SNIPPET)
         print(f"\n{DIM}把以上内容加到 ~/.zshrc 末尾（或运行 pet init --install 自动追加）{RST}")
@@ -1068,7 +1136,7 @@ def main(argv=None):
     lg.set_defaults(fn=cmd_logo)
     wc = sub.add_parser("welcome", help="终端欢迎页(Logo+宠物+快速开始)")
     wc.add_argument("--first", action="store_true"); wc.set_defaults(fn=cmd_welcome)
-    i = sub.add_parser("init", help="zsh 集成")
+    i = sub.add_parser("init", help="shell 集成（Windows=PowerShell / Linux=zsh）")
     i.add_argument("--install", action="store_true"); i.set_defaults(fn=cmd_init)
     sub.add_parser("tick", help="手动执行一次生活循环").set_defaults(fn=cmd_tick)
     gr = sub.add_parser("greetings", help="打招呼语（预置+可编辑）")

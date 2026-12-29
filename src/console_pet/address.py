@@ -187,11 +187,84 @@ def decode_full(addr, key):
     ip = decode(base, prefix, key)
     return ip, prefix, (pet or None)
 
-def probe():
-    """跨平台探测本机网络。Linux: ip -j addr；macOS/BSD: ifconfig；
-    Windows/通用回退: socket.getaddrinfo（前缀未知按 /24 估算）。"""
-    import json, subprocess, re, socket
+def _parse_netipaddress(txt):
+    """解析 PowerShell Get-NetIPAddress 的 JSON → [(iface, ip, prefixlen)]。
+    过滤回环与 APIPA(169.254)；单对象/数组/空输出都兼容。"""
+    import json
+    try:
+        data = json.loads(txt or "")
+    except Exception:
+        return []
+    if isinstance(data, dict):
+        data = [data]
     out = []
+    for a in data if isinstance(data, list) else []:
+        ip = a.get("IPAddress", "")
+        if ip and not ip.startswith("127.") and not ip.startswith("169.254."):
+            out.append((a.get("InterfaceAlias", "if"), ip, int(a.get("PrefixLength", 24))))
+    return out
+
+def _parse_ipconfig(txt):
+    """ipconfig 回退解析（中/英文系统均可）：只认合法掩码（二进制连续的1），
+    网关/DNS 行不会误判成掩码。返回 [(iface, ip, prefixlen)]。"""
+    import re
+    def mask_prefix(s):
+        parts = s.split(".")
+        if len(parts) != 4:
+            return None
+        try:
+            bits = "".join(f"{int(o):08b}" for o in parts)
+        except ValueError:
+            return None
+        if len(bits) != 32 or "01" in bits:   # 1 后面出现 0 再出现 1 = 非连续掩码
+            return None
+        return bits.count("1")
+    out = []
+    iface, ip = "if", None
+    for line in txt.splitlines():
+        if line.strip() and not line[0].isspace():
+            iface = line.strip().rstrip(":")   # 适配器标题行（无缩进）
+            ip = None
+        m = re.search(r"IPv4[^\d]*(\d+\.\d+\.\d+\.\d+)", line)
+        if m:
+            ip = m.group(1)
+            continue
+        if ip:
+            m = re.search(r":\s*(\d+\.\d+\.\d+\.\d+)\s*$", line)
+            if m:
+                pl = mask_prefix(m.group(1))
+                if pl is not None:
+                    if not ip.startswith("127.") and not ip.startswith("169.254."):
+                        out.append((iface, ip, pl))
+                    ip = None
+    return out
+
+def probe():
+    """跨平台探测本机网络。Windows: Get-NetIPAddress（真实前缀）；Linux: ip -j addr；
+    macOS/BSD: ifconfig；通用回退: socket.getaddrinfo（前缀未知按 /24 估算）。"""
+    import json, subprocess, re, socket, sys
+    out = []
+    if sys.platform == "win32":
+        try:
+            txt = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "Get-NetIPAddress -AddressFamily IPv4 | "
+                 "Select-Object InterfaceAlias,IPAddress,PrefixLength | ConvertTo-Json -Compress"],
+                capture_output=True, text=True, encoding="oem", errors="replace",
+                timeout=15).stdout
+            out = _parse_netipaddress(txt)
+            if out:
+                return out
+        except Exception:
+            pass
+        try:
+            txt = subprocess.run(["ipconfig"], capture_output=True, text=True,
+                                 encoding="oem", errors="replace", timeout=10).stdout
+            out = _parse_ipconfig(txt)
+            if out:
+                return out
+        except Exception:
+            pass
     try:
         data = json.loads(subprocess.run(["ip", "-j", "addr", "show"],
                                          capture_output=True, text=True, timeout=5).stdout)
