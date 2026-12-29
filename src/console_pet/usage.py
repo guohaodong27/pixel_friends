@@ -19,6 +19,17 @@ def energy_by_date(since_date: str) -> dict[str, float]:
             "FROM usage_daily_rollups WHERE date >= ? GROUP BY date",
             (since_date,),
         ).fetchall()
+        if not rows:
+            # 新版 cc-switch 用量只在逐请求日志里（rollups 空）。按本地日聚合。
+            # input_token_semantics=1 表示 input 已含缓存 → 先扣除，避免缓存被 1.1 倍重复计。
+            rows = con.execute(
+                "SELECT date(created_at, 'unixepoch', 'localtime') AS d, "
+                "SUM(MAX(0, input_tokens - CASE WHEN input_token_semantics = 1 "
+                "THEN cache_read_tokens + cache_creation_tokens ELSE 0 END) "
+                "+ output_tokens + 0.1*(cache_read_tokens + cache_creation_tokens)) "
+                "FROM proxy_request_logs WHERE d >= ? GROUP BY d",
+                (since_date,),
+            ).fetchall()
         con.close()
         return {d: (v or 0) / 1000.0 for d, v in rows}
     except Exception:
