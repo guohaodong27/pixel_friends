@@ -83,3 +83,32 @@ class TestAdoptPersistence(unittest.TestCase):
             self.assertTrue(st["hatched"])
         finally:
             actions.pregen = orig
+
+
+class TestFestivalOutfit(unittest.TestCase):
+    def test_equip_on_festival(self):
+        from console_pet import outfits
+        st = {}
+        msg = outfits.festival_outfit_tick(st, "christmas")
+        self.assertEqual(st["outfit_festival"], "christmas")
+        self.assertTrue(st["outfit"].startswith("xmas"))
+        self.assertIn("圣诞", msg)
+
+    def test_unequip_after_festival(self):
+        from console_pet import outfits
+        st = {}
+        outfits.festival_outfit_tick(st, "christmas")
+        msg = outfits.festival_outfit_tick(st, None)      # 节日过了
+        self.assertIsNone(st["outfit"])
+        self.assertIsNone(st["outfit_festival"])
+        self.assertIn("收进衣柜", msg)
+
+    def test_manual_change_not_touched(self):
+        from console_pet import outfits
+        st = {}
+        outfits.festival_outfit_tick(st, "christmas")
+        st["outfit"] = "crown"                            # 用户手动换了皇冠
+        msg = outfits.festival_outfit_tick(st, None)
+        self.assertEqual(st["outfit"], "crown")           # 不碰手动选择
+        self.assertIsNone(st["outfit_festival"])
+        self.assertIsNone(msg)

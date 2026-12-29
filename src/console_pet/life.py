@@ -324,12 +324,9 @@ def tick(st: dict, cfg: dict) -> None:
             f"今天是{f['name']}，你正做着节日限定动作（{f['action']}），热情邀请用户{f['invite']}。",
             [f"今天是{f['name']}！{f['invite']}～"], want_quick=True)
         events.notify("festival_invite", f"🎉 {text}", quick or ["好呀一起！", "谢谢～"])
-    if fest and st.get("outfit_festival") != fest:
-        cand = [oid for oid, o in outfits.get_outfits().items() if o.get("festival") == fest]
-        if cand:
-            st["outfit"] = cand[0]
-            st["outfit_festival"] = fest
-            events.notify("festival", f"🎀 今天是{outfits.FESTIVALS[fest]['name']}！{outfits.FESTIVALS[fest]['greeting']} 我穿上了「{outfits.get_outfits()[cand[0]]['name']}」～")
+    msg = outfits.festival_outfit_tick(st, fest)   # 穿+脱都管，节日过了自动收装扮
+    if msg:
+        events.notify("festival", msg)
     # 国家纪念日：庄严肃穆 + 着装 + 致敬
     from . import memories
     mem = memories.memorial_today()

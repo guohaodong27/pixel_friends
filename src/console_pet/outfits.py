@@ -149,6 +149,28 @@ def get_outfits() -> dict:
             pass
     return merged
 
+def festival_outfit_tick(st: dict, fest: str | None) -> str | None:
+    """节日装扮穿/脱：当天自动穿上；节日结束自动收进衣柜（只收自动穿的，手动换的不碰）。
+    返回要通知用户的话，无变化返回None。"""
+    if fest and st.get("outfit_festival") != fest:
+        cand = [oid for oid, o in get_outfits().items() if o.get("festival") == fest]
+        if cand:
+            st["outfit"] = cand[0]
+            st["outfit_festival"] = fest
+            return (f"🎀 今天是{FESTIVALS[fest]['name']}！{FESTIVALS[fest]['greeting']} "
+                    f"我穿上了「{get_outfits()[cand[0]]['name']}」～")
+    of = st.get("outfit_festival")
+    if of and of != fest:                      # 节日过了（或换了节日）
+        o = get_outfits().get(st.get("outfit")) or {}
+        if o.get("festival") == of:            # 还穿着那件节日装扮→收起来
+            name = o.get("name", "节日装扮")
+            st["outfit"] = None
+            st["outfit_festival"] = None
+            fname = FESTIVALS.get(of, {}).get("name", "节日")
+            return f"🎀 {fname}过完啦，我把「{name}」收进衣柜了，平时就轻清爽爽的～"
+        st["outfit_festival"] = None           # 已被手动换掉→只清标记
+    return None
+
 def festival_today():
     import time
     md = (time.localtime().tm_mon, time.localtime().tm_mday)
