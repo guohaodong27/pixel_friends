@@ -84,6 +84,10 @@ def _pet_line(instruction: str, fallback_pool: list[str], want_quick: bool = Fal
 
 BURST_NAMES = ["早餐", "午餐", "晚餐", "晚间休息"]
 
+def festival_action_due(st: dict, fest: str | None, today: str, phase: str) -> bool:
+    """节日限定动作是否该触发：有节日+今天没做过+不在深夜（用户睡着会错过）。"""
+    return bool(fest) and st.get("festival_done_date") != today and phase != "night"
+
 def day_phase(cfg: dict | None = None) -> tuple[str, str | None]:
     """当前时段：night(睡觉,对话0) / burst(吃饭休息,话多) / day(约30分钟一件事)。"""
     cfg = cfg or config.load_config()
@@ -315,10 +319,10 @@ def tick(st: dict, cfg: dict) -> None:
     if st.get("festival_action") and now > st.get("festival_action_until", 0):
         st["festival_action"] = None
     today = time.strftime("%Y-%m-%d")
-    if fest and st.get("festival_done_date") != today and random.random() < 0.6:
+    if festival_action_due(st, fest, today, day_phase()[0]) and random.random() < 0.6:
         f = outfits.FESTIVALS[fest]
         st["festival_action"] = f["action"]
-        st["festival_action_until"] = now + 1800
+        st["festival_action_until"] = now + 3 * 3600   # 3小时，足够用户看到
         st["festival_done_date"] = today
         text, quick = _pet_line(
             f"今天是{f['name']}，你正做着节日限定动作（{f['action']}），热情邀请用户{f['invite']}。",

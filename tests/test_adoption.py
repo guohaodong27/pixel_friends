@@ -112,3 +112,48 @@ class TestFestivalOutfit(unittest.TestCase):
         self.assertEqual(st["outfit"], "crown")           # 不碰手动选择
         self.assertIsNone(st["outfit_festival"])
         self.assertIsNone(msg)
+
+
+class TestFestivalTrigger(unittest.TestCase):
+    def test_not_at_night(self):
+        from console_pet import life
+        st = {}
+        self.assertFalse(life.festival_action_due(st, "christmas", "2026-12-24", "night"))
+        self.assertTrue(life.festival_action_due(st, "christmas", "2026-12-24", "day"))
+        self.assertTrue(life.festival_action_due(st, "christmas", "2026-12-24", "burst"))
+
+    def test_once_per_day(self):
+        from console_pet import life
+        st = {"festival_done_date": "2026-12-24"}
+        self.assertFalse(life.festival_action_due(st, "christmas", "2026-12-24", "day"))
+        self.assertTrue(life.festival_action_due(st, "christmas", "2026-12-25", "day"))
+
+    def test_no_festival(self):
+        from console_pet import life
+        self.assertFalse(life.festival_action_due({}, None, "2026-12-29", "day"))
+
+
+class TestSceneOnDemand(unittest.TestCase):
+    def test_chat_scene_plays_60s(self):
+        from console_pet import chat, llm, state
+        st = {"created_at": state.now(), "last_chat_at": state.now(),
+              "genome": {"base": "#ffd1dc", "accent": "#ff8fab", "features": []},
+              "name": "测试", "desc": "测试", "stage": "baby", "level": 1,
+              "mutations": [], "friends": [], "energy": 30}
+        orig_j, orig_a = llm.ask_json, llm.ask
+        llm.ask_json = lambda *a, **k: {"messages": ["好呀看我的！"], "quick_replies": []}
+        llm.ask = lambda *a, **k: None      # memories.learn 等也走LLM，一并屏蔽
+        try:
+            chat.reply(st, "给我看看圣诞树")
+            self.assertEqual(st["showing_off"], "xmas_tree")
+            self.assertGreater(st["showing_off_until"] - state.now(), 50)   # 60秒看够
+        finally:
+            llm.ask_json, llm.ask = orig_j, orig_a
+
+
+class TestActionMatch(unittest.TestCase):
+    def test_specific_beats_generic(self):
+        from console_pet import animation
+        self.assertEqual(animation.match_action("给我看看圣诞树"), "xmas_tree")
+        self.assertEqual(animation.match_action("看看"), "peek")
+        self.assertEqual(animation.match_action("装饰圣诞树"), "xmas_tree")

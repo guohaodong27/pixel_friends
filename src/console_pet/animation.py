@@ -137,10 +137,13 @@ ACTION_WORDS = {
 }
 
 def match_action(text: str):
+    """最长关键词优先：「给我看看圣诞树」应匹配圣诞树(3字)而不是看看(2字)。"""
+    best, best_len = None, 0
     for act, words in ACTION_WORDS.items():
-        if any(w in text for w in words):
-            return act
-    return None
+        for w in words:
+            if w in text and len(w) > best_len:
+                best, best_len = act, len(w)
+    return best
 
 def recipe_to_clip(recipe: dict) -> dict:
     dy = recipe.get("dy") or [0]; dx = recipe.get("dx") or [0]; sy = recipe.get("sy") or [1.0]
