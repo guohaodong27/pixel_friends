@@ -109,6 +109,7 @@ begin
     { 卸载前先退出宠物与守护进程（单实例互斥体会挡住文件删除） }
     Exec('taskkill.exe', '/IM pf-desktop.exe /F', '', SW_HIDE, ewWaitUntilTerminated, R);
     Exec('taskkill.exe', '/IM pf-chat.exe /F', '', SW_HIDE, ewWaitUntilTerminated, R);
+    Exec('taskkill.exe', '/IM pf_chat.exe /F', '', SW_HIDE, ewWaitUntilTerminated, R);
     Exec('taskkill.exe', '/IM pf.exe /F', '', SW_HIDE, ewWaitUntilTerminated, R);
     Sleep(500);
   end;

@@ -26,5 +26,7 @@ exe_gui = EXE(pyz, a.scripts, [], exclude_binaries=True,
               name="pf-desktop", console=False, icon=ICO, upx=False)
 exe_chat = EXE(pyz, a.scripts, [], exclude_binaries=True,
                name="pf-chat", console=True, icon=ICO, upx=False)
-coll = COLLECT(exe_cli, exe_gui, exe_chat, a.binaries, a.datas,
+exe_chat_alias = EXE(pyz, a.scripts, [], exclude_binaries=True,
+                     name="pf_chat", console=True, icon=ICO, upx=False)
+coll = COLLECT(exe_cli, exe_gui, exe_chat, exe_chat_alias, a.binaries, a.datas,
                name="PixelFriends", upx=False)

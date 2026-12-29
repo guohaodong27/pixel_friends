@@ -4,7 +4,7 @@ b = os.path.basename(sys.executable).lower()
 if b.startswith("pf-desktop"):
     from console_pet.__main__ import desktop_entry
     desktop_entry()
-elif b.startswith("pf-chat"):
+elif b.startswith(("pf-chat", "pf_chat")):
     from console_pet.cli import chat_main
     chat_main()
 else:

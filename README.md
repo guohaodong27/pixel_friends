@@ -73,6 +73,7 @@ pf daemon start                     # 后台喂养/生活循环
 pf-desktop                          # 桌面宠物（托盘图标控制显示/隐藏/领养/3D/退出）
 pf init --install                   # 接入 PowerShell 提示符（追加到 $PROFILE.CurrentUserAllHosts）
 ```
+- 安装版命令：`pf` / `pf-desktop` / `pf-chat`（`pf_chat` 别名自 v0.1.2 起；旧包可用 `pf chat`）。
 - 数据目录：`~/.console_pet` 全平台统一（`PET_HOME` 可覆盖；旧版平台路径首次运行自动迁移）；cc-switch 用量库自动探测
   `%APPDATA%\cc-switch\` 与 `~\.cc-switch\`。
 - 桌面体验与 Linux 对齐：全屏透明分层窗 + 真置顶 + 点击穿透 + 不抢焦点（打字时临时解除）+ 单实例 + 托盘。
