@@ -12,7 +12,7 @@
 - **提示符**：像 git 状态一样显示 `🐾团子·Lv3·😸`，有预兆时 `❗`、有留言时 `💬n`；precmd 自动显示宠物的主动留言。
 - **聊天**：`pet_chat 你好呀` 一次性对话；`pet_chat -c` 连续对话。LLM 走本地 `claude` CLI，离线时退化为内置口癖。
 - **生活**：随机“串门/游玩/虚拟朋友/自己的想法/装扮解锁”，会主动说话，桌面气泡与控制台同步。
-- **桌面宠物**：透明无边框置顶小窗，**原生 Wayland**（KDE 实测）。
+- **桌面宠物**：透明无边框置顶小窗，**原生 Wayland**（KDE 实测）与 **Windows**（分层透明窗，已实测验收）。
   - **真置顶（悬浮窗设计，失焦/全屏仍浮于最上）**：用 **系统 PySide6 + wlr-layer-shell overlay 层**
     （`scripts/pet-desktop-wayland` 启动器，`libpethelper.so` 经 KDE LayerShellQt 设 overlay）。
     `pet-desktop` 在 Wayland+系统PySide6 下自动走此路线。需 `sudo pacman -S pyside6`（bundled Qt 与系统 layer-shell 插件 ABI 不兼容）。
@@ -43,6 +43,8 @@
 - **新留言不打扰**：桌面不主动弹窗，名字旁出现 💬 并轻轻挥手，悬停时才看内容。
 
 ## 安装
+
+### Linux（KDE Wayland 完整体验）
 ```bash
 cd ~/huawei/console_pet
 uv tool install -e ".[desktop]"     # 安装 pet / pet_chat / pet-daemon / pet-desktop
@@ -50,6 +52,26 @@ pet hatch -d "想要什么样的宠物"      # 或 pet hatch -p 照片路径 --n
 pet daemon start                    # 后台喂养/生活循环
 pet init --install                  # 接入 zsh 提示符（追加到 ~/.zshrc）
 pet-desktop                         # 桌面宠物
+```
+
+### Windows（10/11，已实测验收）
+```powershell
+git clone git@github.com:guohaodong27/pixel_friends.git ; cd pixel_friends
+python -m venv .venv ; .venv\Scripts\Activate.ps1
+pip install -e ".[desktop]"         # PySide6 走 pip，无需系统 Qt（国内可加 -i https://pypi.tuna.tsinghua.edu.cn/simple）
+pf hatch -d "想要什么样的宠物"       # 或迁移旧数据：把数据目录放到 %LOCALAPPDATA%\console_pet 后跳过孵化
+pf daemon start                     # 后台喂养/生活循环
+pf-desktop                          # 桌面宠物（托盘图标控制显示/隐藏/领养/3D/退出）
+pf init --install                   # 接入 PowerShell 提示符（追加到 $PROFILE.CurrentUserAllHosts）
+```
+- 数据目录：`%LOCALAPPDATA%\console_pet`（`PET_HOME` 环境变量可覆盖）；cc-switch 用量库自动探测
+  `%APPDATA%\cc-switch\` 与 `~\.cc-switch\`。
+- 桌面体验与 Linux 对齐：全屏透明分层窗 + 真置顶 + 点击穿透 + 不抢焦点（打字时临时解除）+ 单实例 + 托盘。
+- PowerShell 提示符需要执行策略允许脚本：`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。
+- LLM 配置写 `%LOCALAPPDATA%\console_pet\config.json` 的 `llm` 段（protocol/base_url/api_key/model）；
+  密钥不进仓库。离线/网关失败自动降级内置口癖。
+```powershell
+pf status ; pf_chat "你好呀" ; pf daemon stop   # 日常命令与 Linux 一致（pf = pet 别名）
 ```
 
 ## 领养中心（大型店面场景）
@@ -218,7 +240,7 @@ pet outfits generate <节日> [N]   # LLM 生成新节日装扮
 | `pet rename 新名字` | 改名 |
 
 ## 配置
-`~/.local/share/console_pet/config.json`（可选，覆盖默认值）：
+`~/.local/share/console_pet/config.json`（Windows：`%LOCALAPPDATA%\console_pet\config.json`；可选，覆盖默认值）：
 ```json
 {
   "llm_backend": "claude",        // 或 "none" 完全离线
@@ -252,7 +274,8 @@ pet show 2>/dev/null   # 启动时显示，可替代 pokemon-colorscripts
 | **KDE Wayland + layer-shell** | ✅ 完整 | 真置顶、失焦不灰、不抢焦点、拖动零合成器往返。需系统 PySide6 + `libpethelper.so`（`scripts/build-layer-helper.sh`） |
 | Wayland（非 KDE） | ⚠️ 部分 | KWin keepAbove 脚本；其它 compositor 不保证置顶 |
 | X11 | ⚠️ 回退 | 普通置顶窗（`_NET_WM_STATE_ABOVE`），无 layer-shell 特性 |
-| macOS/Windows | ⚠️ 尽力 | 普通置顶窗，像素/终端功能可用，桌面悬浮特性受限 |
+| **Windows 10/11** | ✅ 完整 | 全屏透明分层窗：真置顶/点击穿透/不抢焦点/单实例/托盘，PowerShell 提示符接入（已实测验收） |
+| macOS | ⚠️ 尽力 | 普通置顶窗，像素/终端功能可用，桌面悬浮特性受限 |
 
 后端由 `compositor.detect()` 自动选择。**核心体验以 KDE Wayland 为准**，不承诺全平台一致。
 
