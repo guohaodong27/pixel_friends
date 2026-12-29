@@ -39,6 +39,9 @@ def create_pet(desc, photo, name=None, now=False, design=None):
     st = state.default_state()
     st.update({"name": name or d["name"], "desc": desc or "一只可爱的像素小宠物",
                "genome": d["genome"], "hatch_date": time.strftime("%Y-%m-%d")})
+    for k in ("species", "base_animal", "style", "lore"):   # 物种设定随领养存档
+        if d.get(k):
+            st[k] = d[k]
     if now:
         st["hatched"] = True
         st["level"] = max(1, st["level"])

@@ -311,3 +311,54 @@ def install_hooks(w, app):
                 app.quit()
             QTimer.singleShot(12000, _dump)
         QTimer.singleShot(3000, _start)
+    if os.environ.get("PET_ADOPT_FLOW_TEST"):
+        # 领养中心全流程功能测试（建议配隔离 PET_HOME；真实 LLM，耗时数分钟）
+        def _ck(name, ok):
+            print(("PASS " if ok else "FAIL ") + name, flush=True)
+            if not ok:
+                _ck.failed = True
+        _ck.failed = False
+        def _flow():
+            from PySide6.QtWidgets import QPushButton
+            from console_pet import config, state, adoption
+            w.open_adopt()
+            d = w._adopt_dialog
+            _ck("对话框打开", d.isVisible())
+            _ck("店员有欢迎语", bool(d.clerk_current))
+            # 1) 描述 → 介绍（真实 LLM：基因+名字+物种设定）
+            d.input.setText("一只奶黄色的小鸭子，扁扁的嘴巴，圆圆的眼睛")
+            d.generate()
+            _ck("设计已生成", bool(d.design))
+            _ck("像素预览显示", d.preview.isVisible() and not d.preview.pixmap().isNull())
+            _ck("物种设定完整", bool(d.design.get("species")) and bool(d.design.get("lore")))
+            _ck("领养按钮启用", d.adopt_btn.isEnabled())
+            d.grab().save("/tmp/adopt_flow_design.png")
+            # 2) 限额耗尽 → 店长进货（不耗LLM）
+            lim = adoption.limit_state(); lim["remaining"] = 0; adoption._save_limit(lim)
+            old = d.design
+            d.regen()
+            _ck("限额耗尽拒绝更换", "进货" in d.clerk_current and d.design is old)
+            # 3) 恢复1次额度 → 换一个（真实 LLM）
+            lim["remaining"] = 1; adoption._save_limit(lim)
+            d.regen()
+            _ck("换一个成功且扣额度", d.design is not old and adoption.limit_state()["remaining"] == 0)
+            # 4) 领养它 → 建档+激活+关窗
+            name = d.design["name"]
+            d.adopt()
+            _ck("领养后对话框关闭", not d.isVisible())
+            st = state.load()
+            _ck("宠物已建档", bool(st) and st.get("name") == name and st.get("hatched"))
+            _ck(" genome有效", bool((st or {}).get("genome", {}).get("base")))
+            _ck("激活指针正确", config.ACTIVE_FILE.read_text().strip() == (st or {}).get("pet_id"))
+            _ck("出生通知已发", any("来到" in e.get("text", "") for e in
+                                 __import__("console_pet.events", fromlist=["read_all"]).read_all(config.notify_file())))
+            # 5) ✕ 关闭按钮
+            w.open_adopt(); d2 = w._adopt_dialog
+            btns = [b for b in d2.findChildren(QPushButton) if b.text() == "✕"]
+            _ck("存在关闭按钮", bool(btns))
+            if btns:
+                btns[0].click()
+                _ck("✕点击关闭", not d2.isVisible())
+            print("RESULT:", "FAIL" if _ck.failed else "ALL PASS", flush=True)
+            app.quit()
+        QTimer.singleShot(1500, _flow)

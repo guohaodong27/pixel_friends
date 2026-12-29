@@ -405,7 +405,7 @@ def main():
             from .adoption import render_scene, limit_state, design_full, use_regen
             self._design_full = design_full; self._use_regen = use_regen; self._limit_state = limit_state
             self.setWindowTitle("🏠 领养中心")
-            self.setFixedSize(400, 560)
+            self.setFixedWidth(400); self.setMinimumHeight(480)   # 高度随内容自适应，长lore不裁切
             self.setStyleSheet("background:#fff7fa;")
             self.desc_parts = []; self.photo = None; self.design = None
             self.clerk_current = clerk_greet()
@@ -470,6 +470,8 @@ def main():
         def _set_clerk(self, text):
             self.clerk_current = text
             self.clerk_line.setText(text)
+            self.clerk_line.setMinimumHeight(self.clerk_line.sizeHint().height())  # 保证完整显示
+            self.adjustSize()
 
         def upload(self):
             path, _ = QFileDialog.getOpenFileName(self, "选择照片", "", "图片 (*.png *.jpg *.jpeg *.webp *.bmp)")

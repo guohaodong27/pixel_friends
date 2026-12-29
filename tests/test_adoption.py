@@ -60,3 +60,26 @@ class TestDesignFullFallback(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAdoptPersistence(unittest.TestCase):
+    def test_create_pet_persists_species_lore(self):
+        from console_pet import cli, state, actions
+        orig = actions.pregen
+        actions.pregen = lambda *a, **k: None      # 跳过LLM预生成，纯本地
+        try:
+            design = {"genome": {"base": "#FBE7A1", "accent": "#F7A94F"}, "name": "奶黄鸭",
+                      "species": "奶黄布丁鸭", "base_animal": "鸭子", "style": "童话",
+                      "lore": "来自很远很远的布丁星，请好好善待它。"}
+            cli.create_pet("一只奶黄色的小鸭子", None, name="奶黄鸭", now=True, design=design)
+            import threading
+            for t in threading.enumerate():      # 等后台预生成线程结束再恢复补丁，
+                if t is not threading.current_thread():
+                    t.join(5)                    # 否则线程会跑到真实pregen→LLM调用+持锁阻塞其它测试
+            st = state.load()
+            self.assertEqual(st["species"], "奶黄布丁鸭")
+            self.assertEqual(st["base_animal"], "鸭子")
+            self.assertIn("布丁星", st["lore"])
+            self.assertTrue(st["hatched"])
+        finally:
+            actions.pregen = orig

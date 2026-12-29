@@ -165,7 +165,8 @@ def persona(st: dict) -> str:
     return (
         f"你是一只住在用户终端里的像素小宠物，名字叫「{st['name']}」。{stage_flavor}\n"
         f"你称呼用户为「{addr}」，对话中自然地用这个称呼（不必每句都带）。\n"
-        f"设定：{st['desc']}。\n"
+        f"设定：{st['desc']}。"
+        + (f"物种：{st['species']}（原型{st.get('base_animal','小动物')}，来自遥远行星）。" if st.get("species") else "") + "\n"
         f"当前阶段：{state.STAGE_NAMES[st['stage']]}，等级 Lv{st['level']}，"
         f"内心状态（只有你自己知道）：{state.MOOD_NAMES.get(state.mood_of(st), '安逸')}。\n"
         f"身体特征：{feats}。{omen_txt}\n"
