@@ -1,6 +1,10 @@
 """Pet state persistence with file locking."""
 from __future__ import annotations
-import contextlib, fcntl, json, os, time
+import contextlib, json, os, sys, time
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 from . import config
 
 STAGES = ["egg", "baby", "child", "teen", "adult"]
@@ -58,11 +62,29 @@ def default_state() -> dict:
 def locked(pid=None):
     config.ensure_dirs()
     with open(config.lock_file(pid), "a+") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+        if sys.platform == "win32":
+            # msvcrt 按字节区间加锁：确保锁文件至少 1 字节，锁 [0,1)
+            f.seek(0, os.SEEK_END)
+            if f.tell() == 0:
+                f.write("0"); f.flush()
+            f.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.05)   # LK_LOCK 重试约10次后抛错；继续等，语义对齐 flock
+            try:
+                yield
+            finally:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
 
 def load(pid=None) -> dict | None:
     config.migrate_legacy()

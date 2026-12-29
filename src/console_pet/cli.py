@@ -325,15 +325,38 @@ def cmd_rename(a):
     events.log_event("rename", f"「{old}」改名为「{a.name}」")
     print(f"好，以后就叫「{a.name}」啦！")
 
+def _pid_alive(pid: int) -> bool:
+    """跨平台进程存活探测。Windows 的 os.kill 对非 CTRL 信号会真杀进程，
+    改用 OpenProcess+GetExitCodeProcess；POSIX 用 kill(pid, 0)。"""
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(k32.GetExitCodeProcess(h, ctypes.byref(code)) and code.value == 259)
+        finally:
+            k32.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True   # 进程存在但不属于当前用户
+
 def _daemon_alive() -> int | None:
     if not config.PID_FILE.exists():
         return None
     try:
         pid = int(config.PID_FILE.read_text().strip())
-        os.kill(pid, 0)
-        return pid
-    except (ValueError, ProcessLookupError, PermissionError):
+    except ValueError:
         return None
+    return pid if _pid_alive(pid) else None
 
 def cmd_daemon(a):
     if a.action == "start":
@@ -342,13 +365,31 @@ def cmd_daemon(a):
         config.ensure_dirs()
         log = open(config.DATA_DIR / "daemon.log", "a")
         import subprocess
-        p = subprocess.Popen([sys.executable, "-m", "console_pet.daemon"],
-                             stdout=log, stderr=log, start_new_session=True)
+        if sys.platform == "win32":
+            DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP = 0x00000008, 0x00000200
+            p = subprocess.Popen([sys.executable, "-m", "console_pet.daemon"],
+                                 stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                                 creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+        else:
+            p = subprocess.Popen([sys.executable, "-m", "console_pet.daemon"],
+                                 stdout=log, stderr=log, start_new_session=True)
         print(f"宠物守护进程已启动 (pid {p.pid})，它会悄悄喂养/照顾你的宠物。")
     elif a.action == "stop":
         pid = _daemon_alive()
         if pid:
-            os.kill(pid, signal.SIGTERM)
+            if sys.platform == "win32":
+                # 优雅退出：写停止标记文件，daemon 主循环每秒检查；3秒未退再强杀兜底
+                stop_file = config.DATA_DIR / "daemon.stop"
+                stop_file.write_text(str(pid))
+                for _ in range(30):
+                    if not _pid_alive(pid):
+                        break
+                    time.sleep(0.1)
+                if _pid_alive(pid):
+                    os.kill(pid, signal.SIGTERM)   # Windows = TerminateProcess（兜底）
+                    stop_file.unlink(missing_ok=True)
+            else:
+                os.kill(pid, signal.SIGTERM)
             print("已停止。")
         else:
             print("守护进程没有在运行。")

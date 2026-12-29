@@ -9,11 +9,25 @@ def _stop(sig, frame):
     global _running
     _running = False
 
+def _stop_requested() -> bool:
+    """Windows 优雅停止通道：cli daemon stop 写标记文件，这里检查并消费。"""
+    p = config.DATA_DIR / "daemon.stop"
+    if p.exists():
+        try:
+            p.unlink()
+        except OSError:
+            pass
+        return True
+    return False
+
 def main():
     config.ensure_dirs()
+    (config.DATA_DIR / "daemon.stop").unlink(missing_ok=True)   # 清残留标记，防新进程秒退
     config.PID_FILE.write_text(str(os.getpid()))
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, _stop)   # Windows Ctrl+Break
     cfg = config.load_config()
     from . import net
     net.start_threads()
@@ -30,6 +44,9 @@ def main():
                 sys.stderr.write(f"tick error: {e}\n")
             for _ in range(int(cfg["tick_seconds"])):
                 if not _running:
+                    break
+                if sys.platform == "win32" and _stop_requested():
+                    _stop(None, None)
                     break
                 time.sleep(1)
     finally:

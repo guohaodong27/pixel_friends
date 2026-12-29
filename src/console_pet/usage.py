@@ -12,7 +12,7 @@ def energy_by_date(since_date: str) -> dict[str, float]:
     if not db.exists():
         return {}
     try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2)
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=2)
         rows = con.execute(
             "SELECT date, SUM(input_tokens + output_tokens + "
             "0.1*(cache_read_tokens + cache_creation_tokens)) "

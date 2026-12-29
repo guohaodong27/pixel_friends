@@ -1,16 +1,36 @@
 """Paths and user configuration. 多宠物：pets/<pet_id>/ 各自存档，active 指针决定当前宠物。"""
 from __future__ import annotations
-import json, os, secrets, shutil
+import json, os, secrets, shutil, sys
 from pathlib import Path
 
-DATA_DIR = Path(os.environ.get("PET_HOME", Path.home() / ".local/share/console_pet"))
+def _default_data_dir(platform=None) -> Path:
+    """平台默认数据目录：Windows=%LOCALAPPDATA%/console_pet；其它=XDG 风格。"""
+    if (platform or sys.platform) == "win32":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "console_pet"
+    return Path.home() / ".local/share/console_pet"
+
+DATA_DIR = Path(os.environ.get("PET_HOME", _default_data_dir()))
 CONFIG_FILE = DATA_DIR / "config.json"
 PID_FILE = DATA_DIR / "daemon.pid"
 SPRITE_DIR = DATA_DIR / "sprites"
 PETS_DIR = DATA_DIR / "pets"
 ACTIVE_FILE = DATA_DIR / "active"
 
-CCSWITCH_DB = Path(os.environ.get("PET_CCSWITCH_DB", Path.home() / ".cc-switch/cc-switch.db"))
+def _default_ccswitch_db(platform=None) -> Path:
+    """cc-switch 用量库：Windows 候选 %APPDATA%/cc-switch/ 与 ~/.cc-switch/（版本差异），
+    取第一个存在的；都不存在时按平台给默认。Linux 固定 ~/.cc-switch/。"""
+    home_db = Path.home() / ".cc-switch/cc-switch.db"
+    if (platform or sys.platform) == "win32":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        appdata_db = Path(base) / "cc-switch" / "cc-switch.db"
+        for cand in (appdata_db, home_db):
+            if cand.exists():
+                return cand
+        return appdata_db
+    return home_db
+
+CCSWITCH_DB = Path(os.environ.get("PET_CCSWITCH_DB", _default_ccswitch_db()))
 
 DEFAULT_CONFIG = {
     "tick_seconds": 60,
