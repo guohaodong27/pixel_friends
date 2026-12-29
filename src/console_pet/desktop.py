@@ -477,7 +477,7 @@ def main():
             self.setWindowTitle("🏠 领养中心")
             self.setFixedWidth(400); self.setMinimumHeight(480)   # 高度随内容自适应，长lore不裁切
             self.setStyleSheet("background:#fff7fa;")
-            self.desc_parts = []; self.photo = None; self.design = None
+            self.desc_parts = []; self.photo = None; self.design = None; self._variant = 0
             self.clerk_current = clerk_greet()
             lay = QVBoxLayout(self); lay.setSpacing(6); lay.setContentsMargins(10, 8, 10, 10)
             head = QHBoxLayout()
@@ -567,7 +567,7 @@ def main():
                 self.desc_parts.append(text); self.input.clear()
             self._set_clerk("正在孕育中…")
             QApplication.processEvents()
-            self.design = self._design_full(" ".join(self.desc_parts), self.photo)
+            self.design = self._design_full(" ".join(self.desc_parts), self.photo, variant=self._variant)
             self._show_design()
 
         def regen(self):
@@ -577,7 +577,8 @@ def main():
                 return
             self._set_clerk("好嘞，我再给你介绍一只…")
             QApplication.processEvents()
-            self.design = self._design_full(" ".join(self.desc_parts), self.photo)
+            self._variant += 1   # 离线预置池换一只有变化
+            self.design = self._design_full(" ".join(self.desc_parts), self.photo, variant=self._variant)
             self._show_design()
             self._update_remain()
 

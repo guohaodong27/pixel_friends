@@ -45,13 +45,15 @@ class TestClerkFallback(unittest.TestCase):
 class TestDesignFullFallback(unittest.TestCase):
     def test_design_full_defaults_when_llm_down(self):
         orig_dp, orig_aj = chat.design_pet, llm.ask_json
-        chat.design_pet = lambda d, p: {"genome": {"base": "#fff"}, "name": "小测试"}
+        chat.design_pet = lambda d, p, variant=0: {"genome": {"base": "#fff"}, "name": "小测试"}
         llm.ask_json = lambda *a, **k: None
         try:
             r = adoption.design_full("一只兔子", None)
             self.assertEqual(r["name"], "小测试")
-            self.assertEqual(r["species"], "小测试")       # 无LLM→用名字兜底
-            self.assertEqual(r["style"], "童话")
+            # 无LLM→预置设计池提供物种/设定（不再是名字兜底）
+            from console_pet import presets
+            self.assertIn(r["species"], [x["species"] for x in presets.PRESETS])
+            self.assertIn(r["style"], ("童话", "科幻", "现实"))
             self.assertIn("行星", r["lore"])               # 遥远行星背景设定
             self.assertIn("善待", r["lore"])
         finally:

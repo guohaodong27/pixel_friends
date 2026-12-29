@@ -123,10 +123,10 @@ def use_regen() -> bool:
     return False
 
 # ---------- 物种设定（现实基础 + 童话/科幻） ----------
-def design_full(desc: str, photo: str | None) -> dict:
+def design_full(desc: str, photo: str | None, variant: int = 0) -> dict:
     from . import llm
     from .chat import design_pet
-    base = design_pet(desc, photo)   # genome + name
+    base = design_pet(desc, photo, variant=variant)   # genome + name
     prompt = (
         f"为像素宠物设计物种设定。用户描述：{desc or '自由发挥'}。宠物名：{base['name']}。\n"
         "以现实物种为基础，加童话或科幻风格命名物种（如'星尘兔''奶油云猫''数据水母'）。"
@@ -135,6 +135,10 @@ def design_full(desc: str, photo: str | None) -> dict:
         "\"lore\":\"一句背景设定，温柔口吻，提到它来自很远的行星，那里总有爱它的主人，请好好善待它\"}"
     )
     obj = llm.ask_json(prompt) or {}
+    if not obj:
+        from . import presets
+        pre = presets.pick(desc or "", seed=base["genome"].get("seed", 0), variant=variant)
+        obj = {k: pre[k] for k in ("species", "base_animal", "style", "lore")}
     return {
         "genome": base["genome"], "name": base["name"],
         "species": obj.get("species", base["name"]),

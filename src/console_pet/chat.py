@@ -312,7 +312,7 @@ def reply(st: dict, user_text: str, want_quick: bool = False) -> dict:
         pass
     return {"text": text, "bubbles": bubbles, "quick_replies": quick, "quick_tree": quick_tree}
 
-def design_pet(desc: str, photo: str | None) -> dict:
+def design_pet(desc: str, photo: str | None, variant: int = 0) -> dict:
     """LLM designs genome + name from description (and optional photo path)."""
     from . import genome as gen
     import base64, mimetypes
@@ -341,6 +341,12 @@ def design_pet(desc: str, photo: str | None) -> dict:
         '"ear":"...","eyes":"...","mouth":"...","tail":"...","pattern":"..."}'
     )
     obj = llm.ask_json(prompt, image=image) or {}
+    if not obj:
+        # 无 LLM/失败：用预置设计池（按描述关键词匹配），保证离线也能孵化出贴合描述的宠物
+        from . import presets
+        pre = presets.pick(desc or "", seed=gen.random_genome(desc or "console pet")["seed"],
+                           variant=variant)
+        obj = dict(pre["genome"], name=pre["name"])
     g = gen.validate_genome(obj, desc or "console pet")
     name = str(obj.get("name") or "").strip()[:8]
     if not name:
