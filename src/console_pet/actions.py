@@ -65,6 +65,16 @@ def get_action(st: dict, aid: str) -> dict | None:
 
 RECIPE_KEYS = ("eyes", "mouth", "dy", "dx", "sy", "props", "eye_shift", "tail_dx")
 
+def current_action(st: dict):
+    """当前正在炫耀/播放的动作对象：自创→配方dict，内置→str；无则None。
+    2D桌面与3D预览共用，保证两边播同一个动作。"""
+    so = st.get("showing_off")
+    if not so or state.now() >= st.get("showing_off_until", 0):
+        return None
+    if isinstance(so, dict):
+        return so
+    return get_action(st, so) or so
+
 def repertoire(st: dict) -> list:
     """宠物可用动作：内置 + 已安装训练计划包 + 本地自创。返回 (名称, 动作) 列表。"""
     from . import packages

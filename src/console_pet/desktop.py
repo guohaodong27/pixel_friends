@@ -193,8 +193,8 @@ def voxel_main():
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtGui import QImage, QPixmap, QIcon
     from PySide6.QtWidgets import (QApplication, QWidget, QLabel, QVBoxLayout, QHBoxLayout,
-                                   QPushButton)
-    from . import state, animation, config
+                                   QPushButton, QComboBox)
+    from . import state, animation, config, actions
     from .voxel import build_voxels, render_voxels
     from .sprites import render_pet, rgba_bytes
 
@@ -212,7 +212,12 @@ def voxel_main():
             self.setStyleSheet("background:#2b2b3a;")
             self.ay, self.ax, self.px = 0.6, 0.0, 9   # 默认平视，自动一圈转
             self.drag = None
-            self.action = os.environ.get("PET_VOXEL_ACTION", "idle"); self.anim_t = 0.0
+            self.rep = actions.repertoire(st)          # (名称, 动作) 内置+训练包+自创
+            init = actions.current_action(st)          # 正在炫耀的动作（含自创配方）
+            if init is None:
+                env = os.environ.get("PET_VOXEL_ACTION", "idle")
+                init = actions.get_action(st, env) or env
+            self.action = init; self.anim_t = 0.0
             self.autospin = True
             lay = QVBoxLayout(self)
             self.view = QLabel(); self.view.setAlignment(Qt.AlignCenter)
@@ -225,6 +230,27 @@ def voxel_main():
                 b.clicked.connect(lambda _=False, a=act: self.set_action(a))
                 bar.addWidget(b)
             lay.addLayout(bar)
+            custom = [(n, a) for n, a in self.rep if isinstance(a, dict)]
+            if custom:
+                crow = QHBoxLayout()
+                cl = QLabel("自创/训练:"); cl.setStyleSheet("color:#888;font-size:11px;")
+                self.custom_box = QComboBox(); self.custom_box.setStyleSheet(
+                    "QComboBox{background:#3a3a4e;color:#ffd1e0;border:1px solid #555;border-radius:8px;padding:2px 6px;font-size:11px;}")
+                self.custom_box.addItem("— 选择动作 —")
+                for n, a in custom:
+                    self.custom_box.addItem(n)
+                self._custom = custom
+                self.custom_box.currentIndexChanged.connect(self._pick_custom)
+                for i, (n, a) in enumerate(custom):       # 初始正在播的自创动作→下拉同步选中
+                    if a is self.action:
+                        self.custom_box.blockSignals(True)
+                        self.custom_box.setCurrentIndex(i + 1)
+                        self.custom_box.blockSignals(False)
+                        break
+                crow.addWidget(cl); crow.addWidget(self.custom_box, 1)
+                lay.addLayout(crow)
+            else:
+                self._custom = []
             ctl = QHBoxLayout()
             self.spin_btn = QPushButton("⏸ 停转"); self.spin_btn.setStyleSheet("color:#aaa;background:#3a3a4e;border-radius:8px;padding:3px;")
             self.spin_btn.clicked.connect(self.toggle_spin)
@@ -237,9 +263,21 @@ def voxel_main():
             ctl.addWidget(self.spin_btn); ctl.addWidget(tip, 1); ctl.addWidget(close_btn)
             lay.addLayout(ctl)
             self.timer = QTimer(self); self.timer.timeout.connect(self._tick); self.timer.start(60)
+            self.setWindowTitle(f"🧊 体素 3D · 正在播放：{self._action_name(self.action)}")
             self._render()
+        def _action_name(self, a):
+            if isinstance(a, str):
+                return a
+            for n, x in self.rep:
+                if x is a:
+                    return n
+            return a.get("name", "自创动作")
         def set_action(self, a):
             self.action = a; self.anim_t = 0.0
+            self.setWindowTitle(f"🧊 体素 3D · 正在播放：{self._action_name(a)}")
+        def _pick_custom(self, idx):
+            if idx > 0 and idx - 1 < len(self._custom):
+                self.set_action(self._custom[idx - 1][1])
         def toggle_spin(self):
             self.autospin = not self.autospin
             self.spin_btn.setText("⏸ 停转" if self.autospin else "▶ 旋转")
@@ -255,7 +293,7 @@ def voxel_main():
             pose = animation.sample(self.action, self.anim_t)
             extra_yaw = 0.0
             clip = animation.get_clip(self.action)
-            if self.action in ("turn", "spin") or clip.get("spin"):
+            if (isinstance(self.action, str) and self.action in ("turn", "spin")) or clip.get("spin"):
                 pose = dict(pose); pose["hide_face"] = False    # 3D 转身用平滑旋转，不瞬间遮脸
                 extra_yaw = self.anim_t * 1.5                    # 转身过渡动画
             vox, dims, solid = build_pet_voxels(st["genome"], st["stage"],
