@@ -43,7 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build deps
-        run: pacman -Syu --noconfirm --needed git gcc pkgconf python python-pyside6 layershellqt qt6-base python-build python-installer python-hatchling
+        run: |
+          pacman -Sy --noconfirm archlinux-keyring
+          pacman -Syu --noconfirm --needed git gcc pkgconf python python-pyside6 layershellqt qt6-base python-build python-installer python-hatchling
       - name: Prepare PKGBUILD ref
         shell: bash
         run: |
