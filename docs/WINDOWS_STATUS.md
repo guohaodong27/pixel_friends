@@ -36,14 +36,25 @@
 - `tests/test_windows.py` 新增 17 例：平台路径/文件锁互斥/pid 探测/停止标记/compositor/地址解析/PS 接入幂等/单实例
 - `PYTHONPATH=src python -m unittest discover -s tests` → **53 例全过**
 
-## 环境受限未完成（需在普通终端操作）
-本会话沙箱断网、禁写工作区外、无 git：
-1. **安装依赖**：跑包根 `setup_windows.ps1`（数据迁移到 %LOCALAPPDATA%\console_pet + venv pip install -e ".[desktop]"）
-2. **GUI 验收**：装好后跑 `run_gui_checks.ps1`（HOVER/MSG/DRAFT/TYPE/EDGE/REHOVER 钩子，截图在 %TEMP%）
-3. **git 提交**：本机无 git（可 `choco install git`），装好后按阶段补中文提交
-4. **终端接入**：`pf init --install`；若执行策略 Restricted 需 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
-5. P4（PyInstaller/自启）未开始（可选项）
+## 验收记录（2026-12-29，沙箱关闭后全部完成）
 
-## 备注
-- cc-switch 的 usage_daily_rollups 表当前为空（cc-switch 侧尚未生成汇总），读取链路已验证可达
-- LLM 网关在本会话不可达（沙箱断网），pf_chat 走内置口癖降级；装好环境后真实对话待验
+- 依赖：venv + PySide6 6.12.1（清华镜像；PyPI 直连过慢）；数据已迁移 %LOCALAPPDATA%\console_pet
+- 单测：53 例全过（venv Python 3.15）
+- CLI：pf status / daemon start→stop / pf_chat 全通；`pf llm test` 真实网关连通（当前响应很快）
+- GUI 钩子全过：
+  - HOVER：悬停出按钮/气泡、移开收起（hover_pet/hover_left 截图确认）
+  - MSG：10 条消息扔卡序列 10→1 一致
+  - DRAFT：失焦存草稿/重开恢复
+  - TYPE：点按钮输入框聚焦可打字（NOACTIVATE 切换生效，windowActive=True）
+  - EDGE：按钮不出屏（x=1446+56 ≤ 1680），掩码边界正确
+  - REHOVER：反复悬停显隐正常（首跑 left=True 为物理鼠标恰压按钮的瞬时现象，复测 False）
+  - DRAG：拖动位移精确跟手（-120,-90），位置记忆生效
+  - QUICK：真实 LLM 双气泡 + 堆叠卡片 + 摇一摇提示渲染正确（quick.png）
+- Win32 窗口样式实测：TOPMOST/LAYERED/NOACTIVATE/TOOLWINDOW 全部置位，rect 铺满可用屏幕
+- 单实例：双进程实测第二实例拒绝启动
+- git：已装（choco），P1/P2/P3 三阶段中文提交完成
+
+## 遗留
+- P4（PyInstaller 打包/开机自启）：可选，未开始
+- 终端接入待用户执行：`pf init --install`（需 CurrentUser 执行策略 RemoteSigned）
+- cc-switch usage_daily_rollups 表暂为空（cc-switch 侧未生成汇总），链路已验证
