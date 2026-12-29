@@ -21,7 +21,7 @@ def _file():
 def load() -> list[str]:
     if _file().exists():
         try:
-            v = json.loads(_file().read_text())
+            v = json.loads(_file().read_text(encoding="utf-8"))
             if isinstance(v, list) and v:
                 return [str(x) for x in v]
         except Exception:
@@ -30,7 +30,7 @@ def load() -> list[str]:
 
 def save(lst: list[str]) -> None:
     config.ensure_dirs()
-    _file().write_text(json.dumps(lst, ensure_ascii=False, indent=1))
+    _file().write_text(json.dumps(lst, ensure_ascii=False, indent=1), encoding="utf-8")
 
 def add(text: str) -> int:
     lst = load(); lst.append(text); save(lst)

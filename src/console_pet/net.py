@@ -45,13 +45,13 @@ def _knocks_file():
 
 def _load_json(path, default):
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return default
 
 def _save_json(path, obj):
     config.ensure_dirs()
-    path.write_text(json.dumps(obj, ensure_ascii=False, indent=1))
+    path.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
 
 def heartbeat_loop():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

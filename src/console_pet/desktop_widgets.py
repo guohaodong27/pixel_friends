@@ -36,7 +36,7 @@ class BubbleWindow(QWidget):
         return QRect(self.bx, self.by, self.bw, self.bh)
     def set_messages(self, msgs, side="left"):
         if os.environ.get("PET_BUBBLE_DEBUG"):
-            with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a") as f:
+            with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a", encoding="utf-8") as f:
                 f.write(f"{time.time():.3f} set_messages n={len(msgs)} throwing={self._throwing} msgs={msgs}\n")
         if self._throwing:                     # 新消息到来→取消扔卡动画
             self._throw_timer.stop(); self._throwing = False
@@ -104,7 +104,7 @@ class BubbleWindow(QWidget):
             self.throw_front(self._shake_dir, max(0.7, min(2.6, spd / 450.0)))  # 方向+速度
     def throw_front(self, direction=-1, speed=1.0):
         if os.environ.get("PET_BUBBLE_DEBUG"):
-            with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a") as f:
+            with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a", encoding="utf-8") as f:
                 f.write(f"{time.time():.3f} throw_front n={self.n} dir={direction} spd={speed:.2f}\n")
         if self._throwing:
             return

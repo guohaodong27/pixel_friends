@@ -306,7 +306,7 @@ def install_hooks(w, app):
                 st_ = pstats.Stats(pr, stream=s).sort_stats("cumulative")
                 st_.print_stats(25)
                 st_.print_callers("json/__init__.py:304")
-                with open(os.environ["PET_PERF_PROBE"], "w") as f:
+                with open(os.environ["PET_PERF_PROBE"], "w", encoding="utf-8") as f:
                     f.write(s.getvalue())
                 app.quit()
             QTimer.singleShot(12000, _dump)
@@ -349,7 +349,7 @@ def install_hooks(w, app):
             st = state.load()
             _ck("宠物已建档", bool(st) and st.get("name") == name and st.get("hatched"))
             _ck(" genome有效", bool((st or {}).get("genome", {}).get("base")))
-            _ck("激活指针正确", config.ACTIVE_FILE.read_text().strip() == (st or {}).get("pet_id"))
+            _ck("激活指针正确", config.ACTIVE_FILE.read_text(encoding="utf-8").strip() == (st or {}).get("pet_id"))
             _ck("出生通知已发", any("来到" in e.get("text", "") for e in
                                  __import__("console_pet.events", fromlist=["read_all"]).read_all(config.notify_file())))
             # 5) ✕ 关闭按钮

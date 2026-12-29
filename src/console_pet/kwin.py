@@ -47,7 +47,7 @@ def install_rule() -> bool:
     for k, v in RULE_FIELDS.items():
         cp.set(found, k, v)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         cp.write(f)
     try:
         subprocess.run(["busctl", "--user", "call", "org.kde.KWin", "/KWin",

@@ -23,7 +23,7 @@ def _stop_requested() -> bool:
 def main():
     config.ensure_dirs()
     (config.DATA_DIR / "daemon.stop").unlink(missing_ok=True)   # 清残留标记，防新进程秒退
-    config.PID_FILE.write_text(str(os.getpid()))
+    config.PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
     if hasattr(signal, "SIGBREAK"):

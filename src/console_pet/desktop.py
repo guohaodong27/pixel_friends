@@ -64,7 +64,7 @@ def _pin_tray_to_panel(pid):
         if not os.path.exists(cfg):
             return
         sni = f"org.kde.StatusNotifierItem-{pid}-1"
-        txt = open(cfg).read()
+        txt = open(cfg, encoding="utf-8").read()
         if sni in txt:
             return
         # 在 systemtray 的 extraItems 行追加
@@ -73,7 +73,7 @@ def _pin_tray_to_panel(pid):
             return line + "," + sni if sni not in line else line
         txt2 = re.sub(r"extraItems=[^\n]*", add, txt, count=1)
         if txt2 != txt:
-            open(cfg, "w").write(txt2)
+            open(cfg, "w", encoding="utf-8").write(txt2)
             script = (
                 "function fix(a){ if(a.type==='org.kde.plasma.systemtray'){a.reloadConfig();}"
                 " var sub=a.applets(); for(var k=0;k<sub.length;k++) fix(sub[k]); }"
@@ -178,7 +178,7 @@ def setup_kwin_keepabove():
     )
     path = "/tmp/console_pet_kwin_%d.js" % pid
     try:
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(script)
         subprocess.run(["busctl", "--user", "call", "org.kde.KWin", "/Scripting",
                         "org.kde.kwin.Scripting", "loadScript", "ss", path, "console-pet-%d" % pid],
@@ -1087,7 +1087,7 @@ def main():
 
         def _pop_front_message(self):
             if os.environ.get("PET_BUBBLE_DEBUG"):
-                with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a") as f:
+                with open(os.path.join(tempfile.gettempdir(), "bubble_debug.log"), "a", encoding="utf-8") as f:
                     f.write(f"{time.time():.3f} pop msgs={self._messages}\n")
             if self._messages:
                 self._messages.pop()
@@ -1456,7 +1456,7 @@ def main():
     app.setQuitOnLastWindowClosed(True)
     try:
         from PySide6.QtGui import QGuiApplication
-        with open(os.path.join(tempfile.gettempdir(), "pet_appid.log"), "w") as f:
+        with open(os.path.join(tempfile.gettempdir(), "pet_appid.log"), "w", encoding="utf-8") as f:
             f.write(f"desktopFileName={QGuiApplication.desktopFileName()}\n")
             f.write(f"applicationName={QGuiApplication.applicationName()}\n")
             f.write(f"platformName={QGuiApplication.platformName()}\n")

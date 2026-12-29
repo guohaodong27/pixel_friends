@@ -101,7 +101,7 @@ def limit_state() -> dict:
     d = None
     if _limit_file().exists():
         try:
-            d = json.loads(_limit_file().read_text())
+            d = json.loads(_limit_file().read_text(encoding="utf-8"))
         except Exception:
             d = None
     if not d or d.get("date") != today:
@@ -112,7 +112,7 @@ def limit_state() -> dict:
 
 def _save_limit(d):
     config.ensure_dirs()
-    _limit_file().write_text(json.dumps(d, ensure_ascii=False))
+    _limit_file().write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
 def use_regen() -> bool:
     d = limit_state()

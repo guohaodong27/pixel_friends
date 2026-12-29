@@ -46,7 +46,7 @@ def list_packages() -> list[dict]:
                     "count": len(p["actions"]), "installed": pid in inst, "source": "内置"})
     for pid in inst - set(BUILTIN_PACKAGES):
         try:
-            p = json.loads((_pkg_dir() / f"{pid}.json").read_text())
+            p = json.loads((_pkg_dir() / f"{pid}.json").read_text(encoding="utf-8"))
             out.append({"id": pid, "name": p.get("name", pid), "desc": p.get("desc", ""),
                         "count": len(p.get("actions", [])), "installed": True, "source": "已下载"})
         except Exception:
@@ -68,14 +68,14 @@ def install_package(pid: str) -> dict | None:
                 data = json.loads(r.read().decode())
         except Exception:
             return None
-    (_pkg_dir() / f"{pid}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    (_pkg_dir() / f"{pid}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     return data
 
 def installed_actions() -> list[dict]:
     out = []
     for pid in installed_names():
         try:
-            p = json.loads((_pkg_dir() / f"{pid}.json").read_text())
+            p = json.loads((_pkg_dir() / f"{pid}.json").read_text(encoding="utf-8"))
             for a in p.get("actions", []):
                 a = dict(a); a["package"] = pid
                 out.append(a)

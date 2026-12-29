@@ -96,7 +96,7 @@ def contribute(action: dict, st: dict) -> dict:
     cdir = config.DATA_DIR / "contributions"
     cdir.mkdir(parents=True, exist_ok=True)
     cfile = cdir / f"{name}.json"
-    cfile.write_text(__import__("json").dumps(contrib, ensure_ascii=False, indent=1))
+    cfile.write_text(__import__("json").dumps(contrib, ensure_ascii=False, indent=1), encoding="utf-8")
     result = {"file": str(cfile), "mode": "export", "pr": None}
 
     repo = config.load_config().get("action_repo", {})

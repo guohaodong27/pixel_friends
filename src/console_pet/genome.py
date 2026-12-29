@@ -68,7 +68,7 @@ def get_mutations() -> dict:
     f = _extras_file()
     if f.exists():
         try:
-            for m in json.loads(f.read_text()):
+            for m in json.loads(f.read_text(encoding="utf-8")):
                 if m.get("key") and m.get("omen"):
                     merged[m["key"]] = m
         except Exception:
@@ -108,7 +108,7 @@ def generate_mutations(n: int = 6) -> list[dict]:
     existing = []
     if f.exists():
         try:
-            existing = json.loads(f.read_text())
+            existing = json.loads(f.read_text(encoding="utf-8"))
         except Exception:
             existing = []
     seen = {m["key"] for m in existing} | set(MUTATIONS)
@@ -121,7 +121,7 @@ def generate_mutations(n: int = 6) -> list[dict]:
     if out:
         from . import config
         config.ensure_dirs()
-        f.write_text(json.dumps(existing, ensure_ascii=False, indent=1))
+        f.write_text(json.dumps(existing, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
 ACCESSORY_NAMES = {"none": "无", "scarf": "小围巾", "bow": "蝴蝶结", "hat": "小圆帽", "glasses": "圆框眼镜", "crown": "小皇冠"}

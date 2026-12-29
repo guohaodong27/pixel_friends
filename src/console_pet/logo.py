@@ -43,9 +43,9 @@ def install_icons():
     # .desktop 图标引用
     desk = home / ".local/share/applications/pet-desktop.desktop"
     if desk.exists():
-        txt = desk.read_text()
+        txt = desk.read_text(encoding="utf-8")
         if "Icon=" not in txt:
             txt += "Icon=console-pet\n"
-            desk.write_text(txt)
+            desk.write_text(txt, encoding="utf-8")
     os.system("gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor 2>/dev/null")
     return str(appdir / "icon.png")

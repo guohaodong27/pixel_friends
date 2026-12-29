@@ -24,7 +24,9 @@ jobs:
         run: pyinstaller --noconfirm packaging/windows/pixel_friends.spec
       - name: Portable zip
         shell: pwsh
-        run: Compress-Archive -Path dist/PixelFriends -DestinationPath dist/PixelFriends-${{ github.ref_name }}-portable.zip
+        run: |
+          $ver = "$env:GITHUB_REF_NAME" -replace '^v',''
+          Compress-Archive -Path dist/PixelFriends -DestinationPath dist/PixelFriends-$ver-portable.zip
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Build installer

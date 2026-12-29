@@ -14,7 +14,7 @@ def _pid(pid):
 def append(path, item: dict) -> None:
     config.ensure_dirs()
     item.setdefault("ts", time.time())
-    with open(path, "a") as f:
+    with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(item, ensure_ascii=False) + "\n")
 
 _read_cache: dict[str, tuple[int, list]] = {}   # path→(已消费字节, 解析结果)

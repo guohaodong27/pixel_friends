@@ -59,12 +59,12 @@ DEFAULT_CONFIG = {
 # ---- 多宠物路径 ----
 def active_pet() -> str | None:
     if ACTIVE_FILE.exists():
-        return ACTIVE_FILE.read_text().strip() or None
+        return ACTIVE_FILE.read_text(encoding="utf-8").strip() or None
     return None
 
 def set_active(pid: str) -> None:
     ensure_dirs()
-    ACTIVE_FILE.write_text(pid)
+    ACTIVE_FILE.write_text(pid, encoding="utf-8")
 
 def pet_dir(pid: str | None = None) -> Path:
     pid = pid or active_pet()
@@ -86,7 +86,7 @@ def migrate_legacy() -> None:
     flat = DATA_DIR / "state.json"
     if flat.exists() and not ACTIVE_FILE.exists():
         try:
-            st = json.loads(flat.read_text())
+            st = json.loads(flat.read_text(encoding="utf-8"))
         except Exception:
             return
         pid = st.get("pet_id") or secrets.token_hex(4)
@@ -95,13 +95,13 @@ def migrate_legacy() -> None:
             st["home_name"] = st.get("name", "小宠物") + "窝"
         d = PETS_DIR / pid
         d.mkdir(parents=True, exist_ok=True)
-        (d / "state.json").write_text(json.dumps(st, ensure_ascii=False, indent=1))
+        (d / "state.json").write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
         for name in ("chat.jsonl", "events.jsonl", "notifications.jsonl", ".lock"):
             src = DATA_DIR / name
             if src.exists():
                 shutil.move(str(src), str(d / name))
         flat.unlink(missing_ok=True)
-        ACTIVE_FILE.write_text(pid)
+        ACTIVE_FILE.write_text(pid, encoding="utf-8")
 
 def ensure_dirs() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -122,7 +122,7 @@ def load_config() -> dict:
     cfg = dict(DEFAULT_CONFIG)
     if key:
         try:
-            cfg.update(json.loads(CONFIG_FILE.read_text()))
+            cfg.update(json.loads(CONFIG_FILE.read_text(encoding="utf-8")))
         except Exception:
             pass
     if key:
@@ -131,7 +131,7 @@ def load_config() -> dict:
 
 def save_config(cfg: dict) -> None:
     ensure_dirs()
-    CONFIG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=1))
+    CONFIG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     try:
         os.chmod(CONFIG_FILE, 0o600)
     except OSError:

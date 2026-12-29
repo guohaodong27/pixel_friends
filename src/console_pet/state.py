@@ -61,7 +61,7 @@ def default_state() -> dict:
 @contextlib.contextmanager
 def locked(pid=None):
     config.ensure_dirs()
-    with open(config.lock_file(pid), "a+") as f:
+    with open(config.lock_file(pid), "a+", encoding="utf-8") as f:
         if sys.platform == "win32":
             # msvcrt 按字节区间加锁：确保锁文件至少 1 字节，锁 [0,1)
             f.seek(0, os.SEEK_END)
@@ -92,7 +92,7 @@ def load(pid=None) -> dict | None:
         return None
     try:
         st = default_state()
-        st.update(json.loads(config.state_file(pid).read_text()))
+        st.update(json.loads(config.state_file(pid).read_text(encoding="utf-8")))
         if not st.get("home_name"):
             st["home_name"] = st.get("name", "小宠物") + "窝"
         return st
@@ -102,7 +102,7 @@ def load(pid=None) -> dict | None:
 def save(st: dict, pid=None) -> None:
     config.ensure_dirs()
     tmp = config.state_file(pid).with_suffix(".tmp")
-    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1))
+    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(tmp, config.state_file(pid))
 
 def level_for_energy(energy: float, cfg: dict) -> int:

@@ -362,7 +362,7 @@ def _daemon_alive() -> int | None:
     if not config.PID_FILE.exists():
         return None
     try:
-        pid = int(config.PID_FILE.read_text().strip())
+        pid = int(config.PID_FILE.read_text(encoding="utf-8").strip())
     except ValueError:
         return None
     return pid if _pid_alive(pid) else None
@@ -372,7 +372,7 @@ def cmd_daemon(a):
         if _daemon_alive():
             print("守护进程已经在跑啦。"); return
         config.ensure_dirs()
-        log = open(config.DATA_DIR / "daemon.log", "a")
+        log = open(config.DATA_DIR / "daemon.log", "a", encoding="utf-8")
         import subprocess
         if sys.platform == "win32":
             DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP = 0x00000008, 0x00000200
@@ -389,7 +389,7 @@ def cmd_daemon(a):
             if sys.platform == "win32":
                 # 优雅退出：写停止标记文件，daemon 主循环每秒检查；3秒未退再强杀兜底
                 stop_file = config.DATA_DIR / "daemon.stop"
-                stop_file.write_text(str(pid))
+                stop_file.write_text(str(pid), encoding="utf-8")
                 for _ in range(30):
                     if not _pid_alive(pid):
                         break
@@ -512,11 +512,11 @@ def cmd_init(a):
         print(f"\n{DIM}把以上内容加到 ~/.zshrc 末尾（或运行 pet init --install 自动追加）{RST}")
         return
     zshrc = config.Path.home() / ".zshrc"
-    content = zshrc.read_text() if zshrc.exists() else ""
+    content = zshrc.read_text(encoding="utf-8") if zshrc.exists() else ""
     if ">>> console_pet >>>" in content:
         print("~/.zshrc 已经接入过了。")
         return
-    with open(zshrc, "a") as f:
+    with open(zshrc, "a", encoding="utf-8") as f:
         f.write("\n" + ZSH_SNIPPET + "\n")
     from . import kwin
     if kwin.install_rule():
@@ -713,7 +713,7 @@ def cmd_list(a):
     for pid in config.list_pets():
         f = config.PETS_DIR / pid / "state.json"
         try:
-            st = json.loads(f.read_text())
+            st = json.loads(f.read_text(encoding="utf-8"))
         except Exception:
             continue
         mark = "←当前" if pid == act else ""
@@ -726,7 +726,7 @@ def cmd_switch(a):
     for pid in config.list_pets():
         f = config.PETS_DIR / pid / "state.json"
         try:
-            st = json.loads(f.read_text())
+            st = json.loads(f.read_text(encoding="utf-8"))
         except Exception:
             continue
         if target in (pid, st.get("name"), st.get("home_name")):

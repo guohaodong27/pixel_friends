@@ -142,7 +142,7 @@ def get_outfits() -> dict:
     f = _extras_file()
     if f.exists():
         try:
-            for o in json.loads(f.read_text()):
+            for o in json.loads(f.read_text(encoding="utf-8")):
                 if o.get("id") and o.get("draw") in DRAW_PRIMITIVES:
                     merged[o["id"]] = o
         except Exception:
@@ -209,7 +209,7 @@ def generate_outfits(festival: str, n: int = 3) -> list[dict]:
     existing = []
     if f.exists():
         try:
-            existing = json.loads(f.read_text())
+            existing = json.loads(f.read_text(encoding="utf-8"))
         except Exception:
             existing = []
     seen = {o["id"] for o in existing} | {o["id"] for o in BASE_OUTFITS}
@@ -221,5 +221,5 @@ def generate_outfits(festival: str, n: int = 3) -> list[dict]:
         existing.append(it); out.append(it); seen.add(it["id"])
     if out:
         config.ensure_dirs()
-        f.write_text(json.dumps(existing, ensure_ascii=False, indent=1))
+        f.write_text(json.dumps(existing, ensure_ascii=False, indent=1), encoding="utf-8")
     return out

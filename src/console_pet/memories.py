@@ -25,7 +25,7 @@ def _file():
 def get_memories() -> list[dict]:
     if _file().exists():
         try:
-            return json.loads(_file().read_text())
+            return json.loads(_file().read_text(encoding="utf-8"))
         except Exception:
             return []
     return []
@@ -37,14 +37,14 @@ def add_memory(name: str, month: int, day: int, mtype: str = "custom", relation:
     ms = [x for x in ms if x["id"] != m["id"]]
     ms.append(m)
     config.ensure_dirs()
-    _file().write_text(json.dumps(ms, ensure_ascii=False, indent=1))
+    _file().write_text(json.dumps(ms, ensure_ascii=False, indent=1), encoding="utf-8")
     return m
 
 def remove_memory(mid: str) -> bool:
     ms = get_memories()
     n = [x for x in ms if x["id"] != mid]
     if len(n) != len(ms):
-        _file().write_text(json.dumps(n, ensure_ascii=False, indent=1))
+        _file().write_text(json.dumps(n, ensure_ascii=False, indent=1), encoding="utf-8")
         return True
     return False
 

@@ -16,7 +16,7 @@ def _load() -> dict:
     d = {"date": _today(), "tokens": 0, "calls": 0, "warned": []}
     if _file().exists():
         try:
-            d.update(json.loads(_file().read_text()))
+            d.update(json.loads(_file().read_text(encoding="utf-8")))
         except Exception:
             pass
     if d.get("date") != _today():
@@ -25,7 +25,7 @@ def _load() -> dict:
 
 def _save(d: dict) -> None:
     config.ensure_dirs()
-    _file().write_text(json.dumps(d, ensure_ascii=False))
+    _file().write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
 def limit() -> int:
     return int(config.load_config().get("budget", {}).get("daily_tokens", 10_000_000))
