@@ -12,6 +12,12 @@ WIN_W, WIN_H = 520, 480
 PET_LINES = ["嘿嘿，好舒服～(｡•ᴗ•｡)", "蹭蹭～最喜欢被摸摸了！", "咕噜咕噜……",
              "再摸一下嘛～", "尾巴要摇成螺旋桨啦！", "唔……头顶暖暖的 ☁️"]
 
+def _voxel_argv() -> list:
+    """3D 预览子进程命令：冻结后走 exe 的 voxel 子命令（sys.executable 可能是 pf-desktop.exe）。"""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "voxel"]
+    return [sys.executable, "-c", "from console_pet.desktop import voxel_main; voxel_main()"]
+
 def _win_noactivate(win, enable):
     """Windows 等价 layer-shell keyboard=0/1：WS_EX_NOACTIVATE 防抢焦点。
     enable=True 加回 NOACTIVATE（不抢焦点）；False 去掉并置前（输入框可打字）。"""
@@ -616,8 +622,7 @@ def main():
                                         "border-radius:16px; font-size:14px;}"
                                         "QPushButton:hover{background:#ffd1e0;}")
             self.cube_btn.setToolTip("3D 自由旋转预览")
-            self.cube_btn.clicked.connect(lambda: __import__("subprocess").Popen(
-                [sys.executable, "-c", "from console_pet.desktop import voxel_main; voxel_main()"]))
+            self.cube_btn.clicked.connect(lambda: __import__("subprocess").Popen(_voxel_argv()))
             self.cube_btn.hide()
             self.chips = ChipsBox(self)
             self.chips.hide()
@@ -1354,8 +1359,7 @@ def main():
                 b.clicked.connect(lambda: (fn(), self.ctx_menu.hide(), self._update_mask()))
                 lay.addWidget(b)
             btn("🖐 摸摸头", lambda: self.send("摸摸你的头"))
-            btn("🧊 3D 预览", lambda: __import__("subprocess").Popen(
-                [sys.executable, "-c", "from console_pet.desktop import voxel_main; voxel_main()"]))
+            btn("🧊 3D 预览", lambda: __import__("subprocess").Popen(_voxel_argv()))
             btn("✨ 特写", self._cycle_closeup)
             btn("🔄 视角", self._cycle_view)
             btn("🎬 动画模式", self._cycle_anim)
@@ -1442,8 +1446,7 @@ def main():
     tmenu = QMenu()
     tmenu.addAction("显示/隐藏宠物", lambda: w.setVisible(not w.isVisible()))
     tmenu.addAction("领养中心", w.open_adopt)
-    tmenu.addAction("🧊 3D 预览", lambda: __import__("subprocess").Popen(
-        [sys.executable, "-c", "from console_pet.desktop import voxel_main; voxel_main()"]))
+    tmenu.addAction("🧊 3D 预览", lambda: __import__("subprocess").Popen(_voxel_argv()))
     tmenu.addSeparator()
     tmenu.addAction("退出", app.quit)
     tray.setContextMenu(tmenu)

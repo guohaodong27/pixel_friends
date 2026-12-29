@@ -352,6 +352,12 @@ def _pid_alive(pid: int) -> bool:
     except PermissionError:
         return True   # 进程存在但不属于当前用户
 
+def _daemon_argv() -> list:
+    """守护进程启动命令：冻结后 exe 子命令，源码态 python -m。"""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "daemon-run"]
+    return [sys.executable, "-m", "console_pet.daemon"]
+
 def _daemon_alive() -> int | None:
     if not config.PID_FILE.exists():
         return None
@@ -370,11 +376,11 @@ def cmd_daemon(a):
         import subprocess
         if sys.platform == "win32":
             DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP = 0x00000008, 0x00000200
-            p = subprocess.Popen([sys.executable, "-m", "console_pet.daemon"],
+            p = subprocess.Popen(_daemon_argv(),
                                  stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                                  creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
         else:
-            p = subprocess.Popen([sys.executable, "-m", "console_pet.daemon"],
+            p = subprocess.Popen(_daemon_argv(),
                                  stdout=log, stderr=log, start_new_session=True)
         print(f"宠物守护进程已启动 (pid {p.pid})，它会悄悄喂养/照顾你的宠物。")
     elif a.action == "stop":
