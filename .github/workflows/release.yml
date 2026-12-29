@@ -46,8 +46,9 @@ jobs:
         run: |
           set -o pipefail
           { id; pacman --version; cat /etc/resolv.conf; } > /tmp/pacman.log 2>&1
+          pacman-key --init 2>&1 | tee -a /tmp/pacman.log
           pacman -Sy --noconfirm archlinux-keyring 2>&1 | tee -a /tmp/pacman.log
-          pacman -Syu --noconfirm --needed git gcc pkgconf python python-pyside6 layershellqt qt6-base python-build python-installer python-hatchling 2>&1 | tee -a /tmp/pacman.log
+          pacman -Syu --noconfirm --needed git gcc pkgconf python pyside6 layer-shell-qt qt6-base python-build python-installer python-hatchling 2>&1 | tee -a /tmp/pacman.log
       - name: Upload pacman debug log
         if: failure()
         uses: actions/upload-artifact@v4

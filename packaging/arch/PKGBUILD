@@ -7,7 +7,7 @@ pkgdesc="像素朋友 (Pixel Friends) — 住在终端提示符与桌面的像�
 arch=('x86_64')
 url="https://github.com/guohaodong27/pixel_friends"
 license=('GPL-3.0-only')
-depends=('python' 'python-pyside6' 'qt6-base' 'layershellqt')
+depends=('python' 'pyside6' 'qt6-base' 'layer-shell-qt')
 makedepends=('git' 'gcc' 'pkgconf' 'python-build' 'python-installer' 'python-hatchling')
 optdepends=('cc-switch: 读 LLM 用量喂养宠物'
             'python-pillow: 照片孵化')
