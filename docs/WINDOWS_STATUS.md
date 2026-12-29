@@ -54,7 +54,19 @@
 - 单实例：双进程实测第二实例拒绝启动
 - git：已装（choco），P1/P2/P3 三阶段中文提交完成
 
+## P4 打包分发（2026-12-29 完成）
+- **Windows**：PyInstaller onedir 三 exe（pf/pf-desktop/pf-chat，按 exe 名分派入口）+ Inno Setup 安装器
+  （per-user 免管理员、桌面快捷方式/开机自启/PATH 可选、卸载自动退进程+清 PATH）。
+  本地与 CI 产物均实测：安装→运行→卸载全链路通过。安装器约 35MB。
+- **Arch**：packaging/arch/PKGBUILD（依赖系统 pyside6 + layer-shell-qt，打包编译 libpethelper.so），
+  CI archlinux 容器 makepkg 出 .pkg.tar.zst；完整体验需在 KDE Arch 机器 pacman -U 实测。
+- **CI**：.github/workflows/release.yml，tag v* 触发 windows+arch 构建并自动发 Release（公开仓库免费）。
+- **v0.1.0 已发布**：Setup.exe / portable.zip / Arch 包。
+- 关键修复：冻结版子进程走 exe 子命令（daemon-run/voxel）；全部文本 I/O 显式 UTF-8
+  （Python 3.12 中文 locale 默认 GBK 会静默读档失败，3.15 默认 UTF-8 掩盖了此 bug）；
+  Arch 包名 pyside6/layer-shell-qt；PKGBUILD 无 BOM；容器 makepkg 用 runuser。
+
 ## 遗留
-- P4（PyInstaller 打包/开机自启）：可选，未开始
 - 终端接入待用户执行：`pf init --install`（需 CurrentUser 执行策略 RemoteSigned）
 - cc-switch usage_daily_rollups 表暂为空（cc-switch 侧未生成汇总），链路已验证
+- Arch 包运行时体验待 KDE Arch 机器实测；AUR 发布可选
