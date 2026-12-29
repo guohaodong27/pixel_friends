@@ -41,3 +41,22 @@ class TestSceneHQ(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRealGenomePet(unittest.TestCase):
+    def test_scene_uses_real_genome(self):
+        from console_pet import scene_hq
+        g = dict(G, base="#FFF4DC", accent="#FFB6C8")
+        grid = scene_hq.render_xmas_pixels(g, 1)
+        flat = {c for row in grid for c in row if c}
+        self.assertIn("#FFF4DC", flat)          # 真实基因主色出现（非通用圆团）
+        self.assertIn("#FFB6C8", flat)          # 基因点缀色
+
+    def test_tree_structure_stable_across_frames(self):
+        from console_pet import scene_hq
+        g0 = scene_hq.render_xmas_pixels(G, 0)
+        g1 = scene_hq.render_xmas_pixels(G, 1)
+        # 树干区域(底部中央)结构应稳定（不随帧抖动）
+        trunk0 = [g0[y][22:27] for y in range(52, 59)]
+        trunk1 = [g1[y][22:27] for y in range(52, 59)]
+        self.assertEqual(trunk0, trunk1)
