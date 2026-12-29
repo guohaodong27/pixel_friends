@@ -1,4 +1,4 @@
-﻿# 像素朋友 Arch Linux 包
+# 像素朋友 Arch Linux 包
 
 ```bash
 cd packaging/arch

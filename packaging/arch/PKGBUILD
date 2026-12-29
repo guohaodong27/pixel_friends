@@ -1,4 +1,4 @@
-﻿# 像素朋友 (Pixel Friends) Arch Linux 包
+# 像素朋友 (Pixel Friends) Arch Linux 包
 # 构建: cd packaging/arch && makepkg -si   （KDE Wayland 下获得完整 layer-shell 体验）
 pkgname=pixel-friends
 pkgver=0.1.0
