@@ -76,3 +76,8 @@
 - 一次性自动迁移：新目录无数据且旧平台路径（~/.local/share/console_pet、%LOCALAPPDATA%\console_pet）有数据 → 整体搬移；
   两边都有 → 以新为准、旧保留；搬移失败（文件占用）→ 本次回退旧目录下次再试；PET_HOME 覆盖时不迁移
 - 迁移单测 4 例（LOCALAPPDATA/XDG 搬移、双存以新为准、空目录不动）
+
+## v0.1.2 修复
+- 领养中心/3D 窗口在 Windows 被埋到活动窗口后（宠物进程 NOACTIVATE 无前台权限）→
+  _win_force_foreground（AttachThreadInput 绕前台锁 + HWND_TOP + 激活）并聚焦输入框；实测点击聚焦/输入正常
+- 安装版补 pf_chat.exe 别名（与 pip/文档命名一致）

@@ -18,6 +18,29 @@ def _voxel_argv() -> list:
         return [sys.executable, "voxel"]
     return [sys.executable, "-c", "from console_pet.desktop import voxel_main; voxel_main()"]
 
+def _win_force_foreground(win):
+    """Windows：宠物进程带 NOACTIVATE 无前台权限，弹出的对话框会埋到活动窗口后面。
+    AttachThreadInput 绕过前台锁，置前+激活。"""
+    import ctypes
+    u = ctypes.windll.user32
+    k = ctypes.windll.kernel32
+    hwnd = int(win.winId())
+    fg = u.GetForegroundWindow()
+    if fg == hwnd:
+        return
+    fg_tid = u.GetWindowThreadProcessId(fg, None)
+    cur_tid = k.GetCurrentThreadId()
+    attached = False
+    if fg_tid and fg_tid != cur_tid:
+        attached = bool(u.AttachThreadInput(cur_tid, fg_tid, True))
+    try:
+        u.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # HWND_TOP+NOMOVE+NOSIZE+NOACTIVATE
+        u.BringWindowToTop(hwnd)
+        u.SetForegroundWindow(hwnd)
+    finally:
+        if attached:
+            u.AttachThreadInput(cur_tid, fg_tid, False)
+
 def _win_noactivate(win, enable):
     """Windows 等价 layer-shell keyboard=0/1：WS_EX_NOACTIVATE 防抢焦点。
     enable=True 加回 NOACTIVATE（不抢焦点）；False 去掉并置前（输入框可打字）。"""
@@ -315,6 +338,8 @@ def voxel_main():
             self.px = max(3, min(13, self.px + (1 if e.angleDelta().y() > 0 else -1)))
 
     w = VoxelPreview(); w.show()
+    if sys.platform == "win32":
+        _win_force_foreground(w)
     if os.environ.get("PET_VOXEL_SCREENSHOT"):
         def _g():
             w.grab().save(os.environ["PET_VOXEL_SCREENSHOT"]); app.quit()
@@ -712,6 +737,9 @@ def main():
             dlg.winId()
             configure_layer_shell(dlg, side_anchor=0, margins=(0, 0, 0, 0), keyboard=1)  # 居中+可输入
             dlg.show()
+            if sys.platform == "win32":
+                _win_force_foreground(dlg)          # 否则对话框埋在活动窗口后，点不到输入框
+                dlg.input.setFocus(Qt.MouseFocusReason)
 
         def _on_adopted(self):
             self._update_labels()
