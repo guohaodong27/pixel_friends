@@ -70,3 +70,9 @@
 - 终端接入待用户执行：`pf init --install`（需 CurrentUser 执行策略 RemoteSigned）
 - cc-switch usage_daily_rollups 表暂为空（cc-switch 侧未生成汇总），链路已验证
 - Arch 包运行时体验待 KDE Arch 机器实测；AUR 发布可选
+
+## 数据目录统一（2026-12-29）
+- 全平台统一 `~/.console_pet`（与 cc-switch 的 ~/.cc-switch 同风格，双机同步一路径）
+- 一次性自动迁移：新目录无数据且旧平台路径（~/.local/share/console_pet、%LOCALAPPDATA%\console_pet）有数据 → 整体搬移；
+  两边都有 → 以新为准、旧保留；搬移失败（文件占用）→ 本次回退旧目录下次再试；PET_HOME 覆盖时不迁移
+- 迁移单测 4 例（LOCALAPPDATA/XDG 搬移、双存以新为准、空目录不动）

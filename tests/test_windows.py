@@ -8,14 +8,66 @@ from console_pet import address, cli, compositor, config, daemon, state
 
 
 class TestPlatformPaths(unittest.TestCase):
-    def test_data_dir_windows(self):
-        with mock.patch.dict(os.environ, {"LOCALAPPDATA": r"C:\Users\x\AppData\Local"}):
-            self.assertEqual(config._default_data_dir("win32"),
-                             Path(r"C:\Users\x\AppData\Local") / "console_pet")
+    def test_data_dir_unified_home(self):
+        # 全平台统一 ~/.console_pet（双机同步一路径）
+        self.assertEqual(config._default_data_dir("win32"), Path.home() / ".console_pet")
+        self.assertEqual(config._default_data_dir("linux"), Path.home() / ".console_pet")
 
-    def test_data_dir_posix(self):
-        self.assertEqual(config._default_data_dir("linux"),
-                         Path.home() / ".local/share/console_pet")
+
+class TestDataDirMigration(unittest.TestCase):
+    def _run_migration(self, home, new_dir, localappdata=None):
+        env = {k: v for k, v in os.environ.items() if k != "PET_HOME"}
+        env["LOCALAPPDATA"] = localappdata or str(home / "AppData" / "Local")   # 隔离真实环境
+        with mock.patch.dict(os.environ, env, clear=True), \
+             mock.patch.object(Path, "home", return_value=home), \
+             mock.patch.object(config, "DATA_DIR", new_dir):
+            config._migrate_data_dir()
+            return config.DATA_DIR
+
+    def test_migrate_from_localappdata(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            old = home / "AppData" / "Local" / "console_pet"
+            (old / "pets").mkdir(parents=True)
+            (old / "config.json").write_text("{}", encoding="utf-8")
+            new = home / ".console_pet"
+            result = self._run_migration(home, new, localappdata=str(home / "AppData" / "Local"))
+            self.assertEqual(result, new)
+            self.assertTrue((new / "config.json").exists())
+            self.assertFalse(old.exists())
+
+    def test_migrate_from_xdg(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            old = home / ".local" / "share" / "console_pet"
+            old.mkdir(parents=True)
+            (old / "state.json").write_text("{}", encoding="utf-8")
+            new = home / ".console_pet"
+            result = self._run_migration(home, new)
+            self.assertEqual(result, new)
+            self.assertTrue((new / "state.json").exists())
+
+    def test_new_wins_when_both_have_data(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            old = home / ".local" / "share" / "console_pet"
+            old.mkdir(parents=True)
+            (old / "config.json").write_text("old", encoding="utf-8")
+            new = home / ".console_pet"
+            new.mkdir()
+            (new / "config.json").write_text("new", encoding="utf-8")
+            result = self._run_migration(home, new)
+            self.assertEqual(result, new)
+            self.assertEqual((new / "config.json").read_text(encoding="utf-8"), "new")
+            self.assertTrue(old.exists())   # 旧目录保留不动
+
+    def test_no_migration_when_nothing_exists(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            new = home / ".console_pet"
+            result = self._run_migration(home, new)
+            self.assertEqual(result, new)
+            self.assertFalse(new.exists())
 
     def test_ccswitch_candidates_prefer_existing(self):
         with tempfile.TemporaryDirectory() as td:

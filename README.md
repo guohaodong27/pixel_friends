@@ -51,7 +51,7 @@
 - **Arch Linux**：`pixel-friends-<版本>-1-x86_64.pkg.tar.zst`（`sudo pacman -U <文件>`）
 
 装好后 `pf setup` 配置 LLM（或编辑数据目录 config.json 的 llm 段），`pf hatch -d "描述"` 孵化，
-`pf daemon start` + `pf-desktop` 开玩。数据在 `%LOCALAPPDATA%\console_pet`（Win）/ `~/.local/share/console_pet`（Linux）。
+`pf daemon start` + `pf-desktop` 开玩。数据全平台统一在 `~/.console_pet`（Win 即 `C:\Users\<你>\.console_pet`）。
 
 ### Linux（KDE Wayland 完整体验）
 ```bash
@@ -68,16 +68,16 @@ pet-desktop                         # 桌面宠物
 git clone git@github.com:guohaodong27/pixel_friends.git ; cd pixel_friends
 python -m venv .venv ; .venv\Scripts\Activate.ps1
 pip install -e ".[desktop]"         # PySide6 走 pip，无需系统 Qt（国内可加 -i https://pypi.tuna.tsinghua.edu.cn/simple）
-pf hatch -d "想要什么样的宠物"       # 或迁移旧数据：把数据目录放到 %LOCALAPPDATA%\console_pet 后跳过孵化
+pf hatch -d "想要什么样的宠物"       # 或迁移旧数据：把数据目录放到 ~/.console_pet 后跳过孵化
 pf daemon start                     # 后台喂养/生活循环
 pf-desktop                          # 桌面宠物（托盘图标控制显示/隐藏/领养/3D/退出）
 pf init --install                   # 接入 PowerShell 提示符（追加到 $PROFILE.CurrentUserAllHosts）
 ```
-- 数据目录：`%LOCALAPPDATA%\console_pet`（`PET_HOME` 环境变量可覆盖）；cc-switch 用量库自动探测
+- 数据目录：`~/.console_pet` 全平台统一（`PET_HOME` 可覆盖；旧版平台路径首次运行自动迁移）；cc-switch 用量库自动探测
   `%APPDATA%\cc-switch\` 与 `~\.cc-switch\`。
 - 桌面体验与 Linux 对齐：全屏透明分层窗 + 真置顶 + 点击穿透 + 不抢焦点（打字时临时解除）+ 单实例 + 托盘。
 - PowerShell 提示符需要执行策略允许脚本：`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。
-- LLM 配置写 `%LOCALAPPDATA%\console_pet\config.json` 的 `llm` 段（protocol/base_url/api_key/model）；
+- LLM 配置写 `~/.console_pet/config.json` 的 `llm` 段（protocol/base_url/api_key/model）；
   密钥不进仓库。离线/网关失败自动降级内置口癖。
 ```powershell
 pf status ; pf_chat "你好呀" ; pf daemon stop   # 日常命令与 Linux 一致（pf = pet 别名）
@@ -249,7 +249,7 @@ pet outfits generate <节日> [N]   # LLM 生成新节日装扮
 | `pet rename 新名字` | 改名 |
 
 ## 配置
-`~/.local/share/console_pet/config.json`（Windows：`%LOCALAPPDATA%\console_pet\config.json`；可选，覆盖默认值）：
+`~/.console_pet/config.json`（全平台统一；可选，覆盖默认值）：
 ```json
 {
   "llm_backend": "claude",        // 或 "none" 完全离线
@@ -265,7 +265,7 @@ pet outfits generate <节日> [N]   # LLM 生成新节日装扮
 ```
 能量 = (输入+输出 token + 0.1×缓存 token)/1000，按天从 cc-switch 汇总；聊天/玩耍也给少量能量。
 
-数据都在 `~/.local/share/console_pet/`：`state.json`（状态）、`chat.jsonl`（聊天记录）、
+数据都在 `~/.console_pet/`：`state.json`（状态）、`chat.jsonl`（聊天记录）、
 `events.jsonl`（日记）、`notifications.jsonl`（留言箱）。删掉 `state.json` 即可重新孵化。
 
 ## zsh 集成（pet init 输出的内容）

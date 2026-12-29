@@ -4,13 +4,42 @@ import json, os, secrets, shutil, sys
 from pathlib import Path
 
 def _default_data_dir(platform=None) -> Path:
-    """平台默认数据目录：Windows=%LOCALAPPDATA%/console_pet；其它=XDG 风格。"""
-    if (platform or sys.platform) == "win32":
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / "console_pet"
-    return Path.home() / ".local/share/console_pet"
+    """全平台统一数据目录：~/.console_pet（与 cc-switch 的 ~/.cc-switch 同风格，双机同步一路径）。"""
+    return Path.home() / ".console_pet"
+
+def _legacy_data_dirs() -> list:
+    """旧平台惯例路径（XDG / LOCALAPPDATA），供一次性迁移。"""
+    home = Path.home()
+    return [home / ".local/share/console_pet",
+            Path(os.environ.get("LOCALAPPDATA") or str(home / "AppData" / "Local")) / "console_pet"]
+
+def _has_data(d: Path) -> bool:
+    return any((d / n).exists() for n in ("config.json", "state.json", "pets"))
+
+def _migrate_data_dir() -> None:
+    """一次性迁移到 ~/.console_pet：新目录无数据且旧目录有 → 整体搬移；
+    两边都有数据 → 以新为准（旧目录保留不动）；搬移失败（文件被占用）→ 本次回退旧目录。
+    PET_HOME 显式覆盖时不迁移。只用 os.rename 原子搬移，绝不用 shutil.move（其复制+删源回退曾破坏活数据）。
+    """
+    global DATA_DIR
+    if os.environ.get("PET_HOME") or _has_data(DATA_DIR):
+        return
+    for old in _legacy_data_dirs():
+        if old == DATA_DIR or not _has_data(old):
+            continue
+        try:
+            DATA_DIR.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(str(old), str(DATA_DIR))   # 原子操作；失败不破坏源目录（禁用 shutil.move 的复制+删源回退）
+        except OSError as e:
+            try:
+                sys.stderr.write(f"[console_pet] 数据目录迁移失败（{e}），本次沿用旧目录 {old}\n")
+            except Exception:
+                pass
+            DATA_DIR = old   # 回退：保证本次运行仍读到既有数据，下次运行再试迁移
+        return
 
 DATA_DIR = Path(os.environ.get("PET_HOME", _default_data_dir()))
+_migrate_data_dir()
 CONFIG_FILE = DATA_DIR / "config.json"
 PID_FILE = DATA_DIR / "daemon.pid"
 SPRITE_DIR = DATA_DIR / "sprites"
