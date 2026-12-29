@@ -44,6 +44,15 @@
 
 ## 安装
 
+### 直接下载（推荐）
+到 [Releases](https://github.com/guohaodong27/pixel_friends/releases) 下载：
+- **Windows**：`PixelFriends-<版本>-Setup.exe` 安装器（双击安装、开始菜单启动，可选开机自启/加 PATH），
+  或 `PixelFriends-<版本>-portable.zip` 便携版（解压双击 `pf-desktop.exe`）
+- **Arch Linux**：`pixel-friends-<版本>-1-x86_64.pkg.tar.zst`（`sudo pacman -U <文件>`）
+
+装好后 `pf setup` 配置 LLM（或编辑数据目录 config.json 的 llm 段），`pf hatch -d "描述"` 孵化，
+`pf daemon start` + `pf-desktop` 开玩。数据在 `%LOCALAPPDATA%\console_pet`（Win）/ `~/.local/share/console_pet`（Linux）。
+
 ### Linux（KDE Wayland 完整体验）
 ```bash
 cd ~/huawei/console_pet
