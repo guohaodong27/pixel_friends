@@ -905,7 +905,9 @@ def cmd_outfit(a):
             if not cand:
                 print(f"今天是{outfits.FESTIVALS[fest]['name']}，但还没有对应装扮，pet outfits generate 生成"); return
             st["outfit"] = cand[0]; state.save(st)
-            print(f"今天是{outfits.FESTIVALS[fest]['name']}！穿上了「{outfits.get_outfits()[cand[0]]['name']}」🎀")
+            when = (f"明天就是{outfits.FESTIVALS[fest]['name']}啦" if outfits.is_festival_eve(fest)
+                    else f"今天是{outfits.FESTIVALS[fest]['name']}")
+            print(f"{when}！穿上了「{outfits.get_outfits()[cand[0]]['name']}」🎀")
             return
         oid = a.name
         og = outfits.get_outfits()
@@ -928,9 +930,10 @@ def cmd_festival(a):
         st["festival_action"] = f["action"]
         st["festival_action_until"] = state.now() + 1800
         state.save(st)
+    when = f"明天就是{f['name']}" if outfits.is_festival_eve(fest) else f"今天是{f['name']}"
     text, quick = life._pet_line(
-        f"今天是{f['name']}，你正做着节日限定动作（{f['action']}），热情邀请用户{f['invite']}。",
-        [f"今天是{f['name']}！{f['invite']}～"], want_quick=True)
+        f"{when}，你正做着节日限定动作（{f['action']}）预热庆祝，热情邀请用户{f['invite']}。",
+        [f"{when}！{f['invite']}～"], want_quick=True)
     events.notify("festival_invite", f"🎉 {text}", quick or ["好呀一起！", "谢谢～"])
     print(f"{MAG}{st['name']}{RST}：{text}")
     print_sprite(_grid(st, 0, f["action"]))

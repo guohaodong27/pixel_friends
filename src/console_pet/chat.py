@@ -267,8 +267,8 @@ def reply(st: dict, user_text: str, want_quick: bool = False) -> dict:
     matched = _anim.match_action(user_text)
     if matched:
         st["showing_off"] = matched
-        # 场景类动作（圣诞树/饺子/灯笼/月饼）播60秒让用户看够，普通动作8秒
-        st["showing_off_until"] = state.now() + (60 if matched in ("xmas_tree", "dumpling", "lantern", "mooncake") else 8)
+        # 场景类动作（圣诞树/元旦烟花/饺子/灯笼/月饼）播60秒让用户看够，普通动作8秒
+        st["showing_off_until"] = state.now() + (60 if matched in ("xmas_tree", "fireworks", "dumpling", "lantern", "mooncake") else 8)
     if st.get("showing_off") and state.now() < st.get("showing_off_until", 0):
         from . import actions as _act, emotion as _emo
         sa = _act.get_action(st, st["showing_off"])

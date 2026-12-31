@@ -925,14 +925,15 @@ def main():
             if action == "night_sleep":
                 from .sprites import render_sleep_scene
                 grid = render_sleep_scene(st["genome"], f)
-            elif action == "xmas_tree":
+            elif action in ("xmas_tree", "fireworks"):
                 from . import scene_hq
                 import json as _json
                 quality = config.load_config().get("scene_quality", "soft")
-                key = ("xmas", int(f), quality, _json.dumps(st["genome"], sort_keys=True))
+                scene = "xmas" if action == "xmas_tree" else "new_year"   # 元旦烟花→跨年大图
+                key = (scene, int(f), quality, _json.dumps(st["genome"], sort_keys=True))
                 pm = _hq_cache.get(key)
                 if pm is None:
-                    pm = scene_hq.render_scene(st["genome"], "xmas", int(f), W * SCALE, quality)
+                    pm = scene_hq.render_scene(st["genome"], scene, int(f), W * SCALE, quality)
                     if len(_hq_cache) > 24:
                         _hq_cache.clear()
                     _hq_cache[key] = pm

@@ -85,8 +85,10 @@ def _pet_line(instruction: str, fallback_pool: list[str], want_quick: bool = Fal
 BURST_NAMES = ["早餐", "午餐", "晚餐", "晚间休息"]
 
 def festival_action_due(st: dict, fest: str | None, today: str, phase: str) -> bool:
-    """节日限定动作是否该触发：有节日+今天没做过+不在深夜（用户睡着会错过）。"""
-    return bool(fest) and st.get("festival_done_date") != today and phase != "night"
+    """节日限定动作是否该随机展示：有节日(前夜/当天)+不在深夜+随机冷却已到+当前没在展示。
+    邀请通知每天只发一次（festival_done_date 单独把关），展示本身一天可随机来多场。"""
+    return (bool(fest) and phase != "night" and not st.get("festival_action")
+            and state.now() >= st.get("festival_next_show", 0))
 
 def day_phase(cfg: dict | None = None) -> tuple[str, str | None]:
     """当前时段：night(睡觉,对话0) / burst(吃饭休息,话多) / day(约30分钟一件事)。"""
@@ -357,23 +359,29 @@ def tick(st: dict, cfg: dict) -> None:
                    or f"零花钱只剩{100-pct}%啦，省着点玩嘛～"
         events.notify("budget", f"💸 {text}", ["知道啦", "省着点玩", "给你充值"])
     emotion.maybe_request(st, cfg)
-    # 节日限定动作 + 主动邀请（每天一次）
+    # 节日效果（前夜+当天）：动作/大图随机展示，邀请每天一次，节后立即收
     from . import outfits
     fest = outfits.festival_today()
     now = state.now()
-    if st.get("festival_action") and now > st.get("festival_action_until", 0):
+    if st.get("festival_action") and (not fest or now > st.get("festival_action_until", 0)):
         st["festival_action"] = None
+        # 展示结束→随机冷却45~120分钟后再来一场；节日过了→清零待命
+        st["festival_next_show"] = (now + random.uniform(45, 120) * 60) if fest else 0
     today = time.strftime("%Y-%m-%d")
-    if festival_action_due(st, fest, today, day_phase()[0]) and random.random() < 0.6:
+    if festival_action_due(st, fest, today, day_phase()[0]):
         f = outfits.FESTIVALS[fest]
+        eve = outfits.is_festival_eve(fest)
         st["festival_action"] = f["action"]
-        st["festival_action_until"] = now + 3 * 3600   # 3小时，足够用户看到
-        st["festival_done_date"] = today
-        text, quick = _pet_line(
-            f"今天是{f['name']}，你正做着节日限定动作（{f['action']}），热情邀请用户{f['invite']}。",
-            [f"今天是{f['name']}！{f['invite']}～"], want_quick=True)
-        events.notify("festival_invite", f"🎉 {text}", quick or ["好呀一起！", "谢谢～"])
-    msg = outfits.festival_outfit_tick(st, fest)   # 穿+脱都管，节日过了自动收装扮
+        st["festival_action_until"] = now + random.uniform(8, 15) * 60   # 随机展示8~15分钟
+        st["festival_next_show"] = now + random.uniform(45, 120) * 60
+        if st.get("festival_done_date") != today:      # 邀请每天只发一次，后续随机展示静默
+            st["festival_done_date"] = today
+            when = f"明天就是{f['name']}" if eve else f"今天是{f['name']}"
+            text, quick = _pet_line(
+                f"{when}，你正做着节日限定动作（{f['action']}）预热庆祝，热情邀请用户{f['invite']}。",
+                [f"{when}！{f['invite']}～"], want_quick=True)
+            events.notify("festival_invite", f"🎉 {text}", quick or ["好呀一起！", "谢谢～"])
+    msg = outfits.festival_outfit_tick(st, fest)   # 前夜+当天穿，节日过了自动收装扮
     if msg:
         events.notify("festival", msg)
     # 国家纪念日：庄严肃穆 + 着装 + 致敬

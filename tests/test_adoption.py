@@ -124,15 +124,82 @@ class TestFestivalTrigger(unittest.TestCase):
         self.assertTrue(life.festival_action_due(st, "christmas", "2026-12-24", "day"))
         self.assertTrue(life.festival_action_due(st, "christmas", "2026-12-24", "burst"))
 
-    def test_once_per_day(self):
-        from console_pet import life
-        st = {"festival_done_date": "2026-12-24"}
+    def test_random_cooldown(self):
+        from console_pet import life, state
+        st = {"festival_next_show": state.now() + 3600}   # 冷却中→不展示
         self.assertFalse(life.festival_action_due(st, "christmas", "2026-12-24", "day"))
-        self.assertTrue(life.festival_action_due(st, "christmas", "2026-12-25", "day"))
+        st["festival_next_show"] = state.now() - 1        # 冷却到→可以展示
+        self.assertTrue(life.festival_action_due(st, "christmas", "2026-12-24", "day"))
+
+    def test_not_while_showing(self):
+        from console_pet import life
+        st = {"festival_action": "xmas_tree"}             # 正在展示→不重复触发
+        self.assertFalse(life.festival_action_due(st, "christmas", "2026-12-24", "day"))
 
     def test_no_festival(self):
         from console_pet import life
         self.assertFalse(life.festival_action_due({}, None, "2026-12-29", "day"))
+
+
+class TestFestivalWindow(unittest.TestCase):
+    """前夜+当天窗口：前一天预热、当天庆祝，节日过后效果/装扮取消。"""
+    def test_new_year_eve_and_day(self):
+        from datetime import date
+        from console_pet import outfits
+        self.assertEqual(outfits.festival_today(date(2026, 12, 31)), "new_year")  # 前夜(跨年)
+        self.assertEqual(outfits.festival_today(date(2027, 1, 1)), "new_year")    # 当天
+        self.assertIsNone(outfits.festival_today(date(2027, 1, 2)))               # 节后取消
+        self.assertTrue(outfits.is_festival_eve("new_year", date(2026, 12, 31)))
+        self.assertFalse(outfits.is_festival_eve("new_year", date(2027, 1, 1)))
+
+    def test_christmas_window(self):
+        from datetime import date
+        from console_pet import outfits
+        self.assertIsNone(outfits.festival_today(date(2026, 12, 23)))             # 前两天不展示
+        self.assertEqual(outfits.festival_today(date(2026, 12, 24)), "christmas") # 前夜
+        self.assertEqual(outfits.festival_today(date(2026, 12, 25)), "christmas") # 当天
+        self.assertIsNone(outfits.festival_today(date(2026, 12, 26)))             # 节后取消
+
+    def test_halloween_window(self):
+        from datetime import date
+        from console_pet import outfits
+        self.assertEqual(outfits.festival_today(date(2027, 10, 30)), "halloween") # 前夜
+        self.assertEqual(outfits.festival_today(date(2027, 10, 31)), "halloween")
+        self.assertIsNone(outfits.festival_today(date(2027, 11, 1)))
+
+    def test_multi_day_festival_window(self):
+        from datetime import date
+        from console_pet import outfits
+        self.assertEqual(outfits.festival_today(date(2027, 9, 30)), "national_day")  # 长假前一天
+        self.assertEqual(outfits.festival_today(date(2027, 10, 1)), "national_day")
+        self.assertEqual(outfits.festival_today(date(2027, 10, 3)), "national_day")
+        self.assertIsNone(outfits.festival_today(date(2027, 10, 4)))
+
+    def test_day_priority_over_other_eve(self):
+        from datetime import date
+        from console_pet import outfits
+        # 2/14 既是情人节当天，又是元宵节(2/15候选)前夜 → 当天优先
+        self.assertEqual(outfits.festival_today(date(2027, 2, 14)), "valentine")
+
+    def test_eve_outfit_message(self):
+        from console_pet import outfits
+        st = {}
+        msg = outfits.festival_outfit_tick(st, "new_year", eve=True)
+        self.assertIn("明天就是元旦", msg)
+        st2 = {}
+        msg2 = outfits.festival_outfit_tick(st2, "new_year", eve=False)
+        self.assertIn("今天是元旦", msg2)
+
+    def test_outfit_removed_after_window(self):
+        from console_pet import outfits
+        st = {}
+        outfits.festival_outfit_tick(st, "new_year", eve=True)    # 前夜穿上
+        self.assertTrue(st["outfit"])
+        outfits.festival_outfit_tick(st, "new_year", eve=False)   # 当天继续穿
+        self.assertTrue(st["outfit"])
+        msg = outfits.festival_outfit_tick(st, None)              # 节后收进衣柜
+        self.assertIsNone(st["outfit"])
+        self.assertIn("收进衣柜", msg)
 
 
 class TestSceneOnDemand(unittest.TestCase):

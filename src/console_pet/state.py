@@ -41,6 +41,7 @@ def default_state() -> dict:
         "festival_action": None,
         "festival_action_until": 0.0,
         "festival_done_date": "",
+        "festival_next_show": 0.0,
         "pending_memory": None,
         "memorial_done_date": "",
         "bless_done_date": "",

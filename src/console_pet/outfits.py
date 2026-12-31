@@ -99,10 +99,11 @@ BASE_OUTFITS = [
 ]
 
 FESTIVALS = {
-    "dongzhi": {"name": "冬至", "dates": [(12, 21), (12, 22), (12, 23)],
+    # dates=正式节日（农历节日取近似候选日）；前一天自动视为"前夜预热"，节日过后效果/装扮自动取消
+    "dongzhi": {"name": "冬至", "dates": [(12, 21), (12, 22)],
                 "greeting": "冬至大如年～记得吃汤圆/饺子，团团圆圆！",
                 "action": "dumpling", "invite": "一起趁热吃饺子/汤圆呀"},
-    "christmas": {"name": "圣诞节", "dates": [(12, 24), (12, 25)],
+    "christmas": {"name": "圣诞节", "dates": [(12, 25)],
                   "greeting": "圣诞快乐！🎄 要不要戴上圣诞帽呀～",
                   "action": "xmas_tree", "invite": "一起装饰圣诞树好不好"},
     "zhongqiu": {"name": "中秋节", "dates": [(9, 15), (9, 16), (9, 17)],
@@ -120,10 +121,10 @@ FESTIVALS = {
     "national_day": {"name": "国庆节", "dates": [(10, 1), (10, 2), (10, 3)],
                  "greeting": "国庆快乐！🇨🇳 普天同庆～",
                  "action": "flag", "invite": "一起举红旗庆祝吧"},
-    "new_year": {"name": "元旦", "dates": [(1, 1), (1, 2)],
+    "new_year": {"name": "元旦", "dates": [(1, 1)],
                  "greeting": "元旦快乐！🎆 新的一年一起加油～",
                  "action": "fireworks", "invite": "一起看烟花跨年呀"},
-    "halloween": {"name": "万圣节", "dates": [(10, 30), (10, 31)],
+    "halloween": {"name": "万圣节", "dates": [(10, 31)],
                  "greeting": "万圣节快乐！🎃 不给糖就捣蛋～",
                  "action": "pumpkin", "invite": "一起刻南瓜灯好不好"},
     "valentine": {"name": "情人节", "dates": [(2, 14)],
@@ -149,15 +150,18 @@ def get_outfits() -> dict:
             pass
     return merged
 
-def festival_outfit_tick(st: dict, fest: str | None) -> str | None:
-    """节日装扮穿/脱：当天自动穿上；节日结束自动收进衣柜（只收自动穿的，手动换的不碰）。
-    返回要通知用户的话，无变化返回None。"""
+def festival_outfit_tick(st: dict, fest: str | None, eve: bool | None = None) -> str | None:
+    """节日装扮穿/脱：前夜+当天自动穿上；节日结束自动收进衣柜（只收自动穿的，手动换的不碰）。
+    返回要通知用户的话，无变化返回None。eve=None 时按真实日期判断前夜。"""
     if fest and st.get("outfit_festival") != fest:
         cand = [oid for oid, o in get_outfits().items() if o.get("festival") == fest]
         if cand:
             st["outfit"] = cand[0]
             st["outfit_festival"] = fest
-            return (f"🎀 今天是{FESTIVALS[fest]['name']}！{FESTIVALS[fest]['greeting']} "
+            if eve is None:
+                eve = is_festival_eve(fest)
+            when = f"明天就是{FESTIVALS[fest]['name']}啦" if eve else f"今天是{FESTIVALS[fest]['name']}"
+            return (f"🎀 {when}！{FESTIVALS[fest]['greeting']} "
                     f"我穿上了「{get_outfits()[cand[0]]['name']}」～")
     of = st.get("outfit_festival")
     if of and of != fest:                      # 节日过了（或换了节日）
@@ -171,13 +175,31 @@ def festival_outfit_tick(st: dict, fest: str | None) -> str | None:
         st["outfit_festival"] = None           # 已被手动换掉→只清标记
     return None
 
-def festival_today():
-    import time
-    md = (time.localtime().tm_mon, time.localtime().tm_mday)
-    for fid, f in FESTIVALS.items():
+def festival_today(today=None):
+    """今天活跃的节日：正式节日当天优先，其次是前夜（明天是节日→今天预热）。
+    today 可注入 datetime.date 便于测试；跨年由日期加法自然处理。"""
+    from datetime import date, timedelta
+    today = today or date.today()
+    md = (today.month, today.day)
+    for fid, f in FESTIVALS.items():          # 当天优先（避免撞上别的节日前夜）
         if md in f["dates"]:
             return fid
+    tm = today + timedelta(days=1)
+    nmd = (tm.month, tm.day)
+    for fid, f in FESTIVALS.items():          # 前夜预热
+        if nmd in f["dates"]:
+            return fid
     return None
+
+def is_festival_eve(fid: str, today=None) -> bool:
+    """今天是否是该节日的前夜（明天是节日且今天不是节日本身）。"""
+    from datetime import date, timedelta
+    today = today or date.today()
+    f = FESTIVALS.get(fid)
+    if not f:
+        return False
+    tm = today + timedelta(days=1)
+    return (today.month, today.day) not in f["dates"] and (tm.month, tm.day) in f["dates"]
 
 def validate_rules(o: dict) -> bool:
     r = o.get("rules", {})
