@@ -19,6 +19,9 @@ def _require_pet():
     st = state.load()
     if not st or not st.get("genome"):
         print("还没有宠物哦，先用 `pet hatch -d \"一句描述\"` 孵化一只吧！")
+        from .life import setup_issues
+        for _, _txt in setup_issues():
+            print(f"{DIM}⚙️ {_txt}{RST}")
         sys.exit(1)
     return st
 
@@ -211,8 +214,9 @@ def cmd_prompt(a):
 def cmd_notify(a):
     with state.locked():
         st = state.load()
+        machine = False
         if not st:
-            return
+            st = events.machine_cursor_st(); machine = True
         msgs = events.pending(st, "console")
         if not msgs:
             return
@@ -222,7 +226,10 @@ def cmd_notify(a):
             print(f"{DIM}（还有 {len(msgs)-3} 条更早的留言，pet diary 查看）{RST}")
         if not a.peek:
             events.advance(st, "console")
-            state.save(st)
+            if machine:
+                events.save_machine_cursors(st)
+            else:
+                state.save(st)
 
 def _chat_once(st, text, want_quick=False):
     from .chat import reply
@@ -1089,6 +1096,9 @@ def cmd_welcome(a):
     st = state.load()
     if not st or not st.get("genome"):
         print(f"{MAG}🐾 欢迎来到 Console Pet！{RST}运行 {BOLD}pet adopt{RST} 或 {BOLD}pet-desktop{RST} 领一只像素小伙伴回家～")
+        from .life import setup_issues
+        for _, _txt in setup_issues():
+            print(f"{DIM}⚙️ {_txt}{RST}")
         return
     cfg = config.load_config()
     nxt = state.next_level_energy(st["level"], cfg)
@@ -1098,6 +1108,9 @@ def cmd_welcome(a):
           f"{DIM}能量 {st['energy']:.0f}/{nxt:.0f} {bar} {pct}%{RST}")
     if a.first:
         print(f"{DIM}今天也要一起加油哦～{RST}")
+    from .life import setup_issues
+    for _, _txt in setup_issues():
+        print(f"{DIM}⚙️ {_txt}{RST}")
 
 def cmd_logo(a):
     from .logo import install_icons, render_logo

@@ -44,6 +44,7 @@ Name: "{userstartup}\PixelFriends"; Filename: "{app}\pf-desktop.exe"; Tasks: aut
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addpath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
 [Run]
+Filename: "{app}\pf.exe"; Parameters: "setup"; Description: "Configure LLM now (pf setup wizard)"; Flags: postinstall skipifsilent
 Filename: "{app}\pf-desktop.exe"; Description: "Launch desktop pet now"; Flags: nowait postinstall skipifsilent
 
 [Code]

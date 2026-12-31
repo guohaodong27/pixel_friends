@@ -270,18 +270,36 @@ def setup_issues() -> list:
         out.append(("llm", setup_lines.reminder("llm", l, today)))
     return out
 
-def _setup_warnings(st: dict) -> None:
-    """配置问题→宠物留言提醒；每类每天最多一次，问题解决后清除记录。"""
+def _setup_warn_file():
+    return config.DATA_DIR / "setup_warns.json"
+
+def check_setup_warnings() -> None:
+    """配置问题→宠物留言提醒；机器级（无需已孵化宠物），每类每天一次，恢复清除。
+    daemon 每轮 / 桌面启动 / life.tick 都会调用。"""
+    import json
     today = time.strftime("%Y-%m-%d")
-    warns = st.setdefault("setup_warns", {})
+    try:
+        warns = json.loads(_setup_warn_file().read_text(encoding="utf-8"))
+    except Exception:
+        warns = {}
     issues = dict(setup_issues())
+    changed = False
     for key, text in issues.items():
         if warns.get(key) != today:
             warns[key] = today
+            changed = True
             events.notify("setup", "⚙️ " + text, ["怎么配置？", "知道啦"])
     for key in list(warns):
         if key not in issues:
             del warns[key]
+            changed = True
+    if changed or not _setup_warn_file().exists():
+        config.ensure_dirs()
+        _setup_warn_file().write_text(json.dumps(warns, ensure_ascii=False), encoding="utf-8")
+
+def _setup_warnings(st: dict) -> None:
+    """兼容入口：配置提醒与宠物无关，走机器级检查。"""
+    check_setup_warnings()
 
 def tick(st: dict, cfg: dict) -> None:
     """One life tick. Caller holds the lock and saves state."""

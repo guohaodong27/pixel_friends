@@ -52,6 +52,23 @@ def notify(kind: str, text: str, quick_replies: list[str] | None = None, pid=Non
     append(config.notify_file(_pid(pid)), {"kind": kind, "text": text,
                                 "quick_replies": quick_replies or [], **extra})
 
+def machine_cursor_st() -> dict:
+    """无宠物时的留言游标载体（机器级 cursors.json），名字用通用称呼。"""
+    import json
+    try:
+        c = json.loads((config.DATA_DIR / "cursors.json").read_text(encoding="utf-8"))
+    except Exception:
+        c = {}
+    return {"name": "像素朋友", "console_cursor": c.get("console", 0),
+            "desktop_cursor": c.get("desktop", 0)}
+
+def save_machine_cursors(st: dict) -> None:
+    import json
+    config.ensure_dirs()
+    (config.DATA_DIR / "cursors.json").write_text(
+        json.dumps({"console": st.get("console_cursor", 0),
+                   "desktop": st.get("desktop_cursor", 0)}), encoding="utf-8")
+
 def pending(st: dict, consumer: str, pid=None) -> list[dict]:
     cur = st.get(f"{consumer}_cursor", 0)
     return read_all(config.notify_file(_pid(pid)))[cur:]

@@ -55,6 +55,11 @@ class TestUsageDbIssue(unittest.TestCase):
 
 class TestSetupWarnings(unittest.TestCase):
     def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.p_dir = mock.patch.object(config, "DATA_DIR", config.Path(self.tmp.name))
+        self.p_dir.start()
+        self.addCleanup(self.p_dir.stop)
         self.sent = []
         self.p_notify = mock.patch.object(life.events, "notify",
                                           side_effect=lambda kind, text, *a, **k: self.sent.append((kind, text)))
@@ -64,23 +69,28 @@ class TestSetupWarnings(unittest.TestCase):
         self.p_issues.start()
         self.addCleanup(self.p_issues.stop)
 
-    def test_once_per_day(self):
-        st = {}
-        life._setup_warnings(st)
-        life._setup_warnings(st)
+    def test_once_per_day_no_pet_needed(self):
+        life.check_setup_warnings()   # 无宠物状态也应提醒
+        life.check_setup_warnings()
         self.assertEqual(len(self.sent), 1)
         self.assertEqual(self.sent[0][0], "setup")
+        self.assertTrue((config.Path(self.tmp.name) / "setup_warns.json").exists())
 
     def test_again_next_day(self):
-        st = {"setup_warns": {"llm": "2000-01-01"}}
-        life._setup_warnings(st)
+        import json
+        (config.Path(self.tmp.name) / "setup_warns.json").write_text(
+            json.dumps({"llm": "2000-01-01"}), encoding="utf-8")
+        life.check_setup_warnings()
         self.assertEqual(len(self.sent), 1)
 
     def test_cleared_when_resolved(self):
-        st = {"setup_warns": {"llm": "2000-01-01"}}
+        import json
+        (config.Path(self.tmp.name) / "setup_warns.json").write_text(
+            json.dumps({"llm": "2000-01-01"}), encoding="utf-8")
         with mock.patch.object(life, "setup_issues", return_value=[]):
-            life._setup_warnings(st)
-        self.assertEqual(st["setup_warns"], {})
+            life.check_setup_warnings()
+        self.assertEqual(json.loads((config.Path(self.tmp.name) / "setup_warns.json").read_text(
+            encoding="utf-8")), {})
         self.assertEqual(self.sent, [])
 
 

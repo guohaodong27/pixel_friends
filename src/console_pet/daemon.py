@@ -34,6 +34,10 @@ def main():
     try:
         while _running:
             try:
+                life.check_setup_warnings()   # 全新安装未孵化也要提醒配置
+            except Exception as e:
+                sys.stderr.write(f"setup warn error: {e}\n")
+            try:
                 for pid in (config.list_pets() or ([config.active_pet()] if config.active_pet() else [])):
                     with state.locked(pid):              # 按pid独立tick，不改全局active
                         st = state.load(pid)

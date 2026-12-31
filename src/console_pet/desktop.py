@@ -1003,8 +1003,9 @@ def main():
         def poll_files(self):
             with state.locked():
                 st = state.load()
+                machine = False
                 if not st:
-                    return
+                    st = events.machine_cursor_st(); machine = True
                 msgs = events.pending(st, "desktop")
                 if msgs:
                     self.last_msg = msgs[-1]
@@ -1013,7 +1014,10 @@ def main():
                             self._messages.append(m["text"])
                     self._messages = self._messages[-100:]
                     events.advance(st, "desktop")
-                    state.save(st)
+                    if machine:
+                        events.save_machine_cursors(st)
+                    else:
+                        state.save(st)
             self._update_labels()
 
         def life_tick(self):
@@ -1532,6 +1536,14 @@ def main():
     w._tray = tray
     _pin_tray_to_panel(os.getpid())
 
+    QTimer.singleShot(2500, lambda: threading.Thread(
+        target=life.check_setup_warnings, daemon=True).start())   # 首启即提醒配置（无需宠物）
+    def _first_run_guide():
+        if not state.load():
+            iss = life.setup_issues()
+            if iss:
+                w.show_big("⚙️ " + iss[0][1])   # 未孵化时直接可见的配置指引（一次性）
+    QTimer.singleShot(3200, _first_run_guide)
     from .desktop_debug import install_hooks
     install_hooks(w, app)
     sys.exit(app.exec())
