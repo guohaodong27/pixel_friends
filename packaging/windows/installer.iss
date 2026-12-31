@@ -2,7 +2,7 @@
 ; 编译: ISCC.exe packaging\windows\installer.iss  （先 PyInstaller 出 dist\PixelFriends）
 #define MyAppName "Pixel Friends"
 #define MyAppNameCN "像素朋友"
-#define MyAppVersion "0.1.2"
+#define MyAppVersion "0.1.2.1"
 #define MyAppPublisher "guohaodong27"
 #define MyAppURL "https://github.com/guohaodong27/pixel_friends"
 
